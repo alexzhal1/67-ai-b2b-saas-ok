@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!benchmark.py
+!benchmark-results.json
+!dispatch/
+!dispatch/**
+**/__pycache__
+**/*.pyc
