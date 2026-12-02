@@ -1,5 +1,7 @@
 "use strict";
 
+const playbackTickMs = 16;
+
 class IncidentSimulator {
   constructor({translate, district, formatMinutes, paint, changed}) {
     this.t = translate;
@@ -79,7 +81,7 @@ class IncidentSimulator {
           if (departure >= this.seconds) {
             const a = stop.path[index], b = stop.path[index + 1];
             const road = this.data.edges.findIndex(([from, to]) => (from === a && to === b) || (from === b && to === a));
-            this.road.value = String(road);
+            if (this.road.value !== String(road)) this.road.value = String(road);
             return;
           }
           departure += duration;
@@ -89,9 +91,12 @@ class IncidentSimulator {
   }
 
   seek(value) {
-    this.seconds = Math.min(value, this.duration);
+    const previous = this.seconds;
+    const duration = this.duration;
+    this.seconds = Math.min(value, duration);
     this.suggestRoad();
-    this.updateControls();
+    if (!previous || !this.seconds || previous === duration || this.seconds === duration) this.updateControls();
+    else this.updatePosition(duration);
     this.paint();
   }
 
@@ -110,9 +115,9 @@ class IncidentSimulator {
       after.dispatchEvent(new Event("change"));
     }
     this.timer = setInterval(() => {
-      this.seek(this.seconds + 20);
+      this.seek(this.seconds + 1);
       if (this.seconds >= this.duration) this.pause();
-    }, 220);
+    }, playbackTickMs);
     this.updateControls();
   }
 
@@ -121,16 +126,12 @@ class IncidentSimulator {
     const duration = this.duration;
     this.play.textContent = this.t(this.timer ? "simPause" : "simPlay");
     this.slider.max = duration;
-    if (this.slider.valueAsNumber !== this.seconds) this.slider.valueAsNumber = this.seconds;
-    this.slider.style.setProperty("--progress", (duration ? this.seconds / duration * 100 : 0) + "%");
+    this.updatePosition(duration);
     this.slider.disabled = busy || !duration;
     this.play.disabled = busy || !duration;
     this.reset.disabled = busy || (!this.seconds && !this.incident);
     this.close.disabled = busy || !duration || Boolean(this.incident) || this.seconds >= duration;
     this.road.disabled = busy || !duration || Boolean(this.incident);
-    const clock = Math.floor(this.seconds / 60) + ":" + String(this.seconds % 60).padStart(2, "0");
-    this.clock.textContent = clock;
-    this.slider.setAttribute("aria-valuetext", clock);
     this.status.dataset.state = this.error ? "error" : "";
     if (busy) this.status.textContent = this.t("simPending");
     else if (this.error) this.status.textContent = this.t("simRetry");
@@ -142,6 +143,14 @@ class IncidentSimulator {
         time: this.minutes(this.baseline.makespanMinutes), after: this.minutes(result.plan.makespanMinutes),
       });
     } else this.status.textContent = "";
+  }
+
+  updatePosition(duration) {
+    if (this.slider.valueAsNumber !== this.seconds) this.slider.valueAsNumber = this.seconds;
+    this.slider.style.setProperty("--progress", (duration ? this.seconds / duration * 100 : 0) + "%");
+    const clock = Math.floor(this.seconds / 60) + ":" + String(this.seconds % 60).padStart(2, "0");
+    this.clock.textContent = clock;
+    this.slider.setAttribute("aria-valuetext", clock);
   }
 
   async applyClosure() {

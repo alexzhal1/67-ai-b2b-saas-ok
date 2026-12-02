@@ -38,7 +38,7 @@ class Request(BaseModel):
 
 
 class SimulationRequest(Request):
-    objective: Literal["coverage", "profit"] = "coverage"
+    objective: Literal["coverage", "balanced", "profit"] = "coverage"
     eventSecond: int = Field(ge=0, le=180 * 60)
     blockedRoad: int = Field(ge=0, lt=len(EDGES))
 
@@ -60,7 +60,7 @@ def benchmark_data():
 
 @app.get("/benchmarks-v2", include_in_schema=False)
 def external_benchmark():
-    return FileResponse(STATIC / "benchmarks-v2.html", headers={"Cache-Control": "no-cache"})
+    return home()
 
 
 @app.post("/api/benchmarks-v2/solve")

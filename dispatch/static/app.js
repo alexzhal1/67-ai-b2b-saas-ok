@@ -3,7 +3,8 @@
 const byId = (id) => document.getElementById(id);
 const form = byId("settings");
 const editor = byId("district-dialog");
-const map = new DispatchMap(byId("city-map"));
+const map = new DispatchMap(byId("city-map"), byId("vehicle-numbers"));
+const planningObjectives = ["coverage", "balanced", "profit"];
 const windows = ["morning", "daytime", "evening", "night"];
 const storageKey = "kerbside-v3";
 const tariffFields = ["departure", "perKm", "margin"];
@@ -27,11 +28,12 @@ const query = new URLSearchParams(location.search);
 const urlLocale = query.get("lang");
 const urlWindow = query.get("period");
 const state = {
+  theme: saved.theme === "light" ? "light" : "dark",
   locale: ["en", "ru"].includes(urlLocale) ? urlLocale
-    : ["en", "ru"].includes(saved.locale) ? saved.locale : (navigator.language.startsWith("ru") ? "ru" : "en"),
+    : ["en", "ru"].includes(saved.locale) ? saved.locale : "en",
   scenarioId: windows.includes(urlWindow) ? urlWindow : windows.includes(saved.scenarioId) ? saved.scenarioId : "morning",
   algorithm: saved.algorithm === "greedy" ? "greedy" : "aco",
-  objective: saved.objective === "profit" ? "profit" : "coverage",
+  objective: planningObjectives.includes(saved.objective) ? saved.objective : "coverage",
   tariff: saved.tariff || {},
   fleets: saved.fleets || {},
   inventories: saved.inventories || {},
@@ -41,7 +43,7 @@ let revision = 0;
 let appliedRevision = 0;
 let fleetEdited = false;
 let fileRevision = 0;
-let planStatus, uploadStatus;
+let planStatus, uploadStatus, pageAnimation;
 
 const t = (key, values) => translate(state.locale, key, values);
 const num = (value, digit = 0) => formats[digit].format(value);
@@ -53,7 +55,11 @@ const activePlan = () => simulator.plan || plans?.[currentObjective()];
 const shownBefore = () => document.querySelector('input[name="map"]:checked').value === "before";
 const currentInventory = () => state.inventories[scenario.id];
 const simulator = new IncidentSimulator({
-  translate: t, district: districtName, formatMinutes: mins, paint: draw, changed: render,
+  translate: t, district: districtName, formatMinutes: mins, paint: draw,
+  changed: () => {
+    if (simulator.incident?.changedVans.length) selectedVan = simulator.incident.changedVans[0];
+    render();
+  },
 });
 
 function remember() {
@@ -62,6 +68,23 @@ function remember() {
   } catch {
     // The planner still works when the browser blocks or exhausts local storage.
   }
+}
+
+function renderThemeButton() {
+  const button = byId("theme-toggle");
+  const next = state.theme === "light" ? "dark" : "light";
+  const label = t(next + "Theme");
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  byId("theme-action").textContent = t(next + "ThemeShort");
+}
+
+function applyTheme() {
+  const light = state.theme === "light";
+  document.documentElement.dataset.theme = state.theme;
+  renderThemeButton();
+  document.querySelector('meta[name="theme-color"]').content = light ? "#edf3f7" : "#0b141f";
+  map.readPalette();
 }
 
 function updateURL() {
@@ -85,8 +108,7 @@ function districtName(id) {
 
 function translatePage() {
   document.documentElement.lang = state.locale;
-  document.title = "Kerbside — " + t("title");
-  byId("external-benchmark-link").href = "/benchmarks-v2?lang=" + state.locale;
+  updatePageTitle();
   formats = [0, 1, 2, 3].map((digits) => new Intl.NumberFormat(state.locale, {maximumFractionDigits: digits}));
   for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
   for (const node of document.querySelectorAll("[data-i18n-label]")) node.setAttribute("aria-label", t(node.dataset.i18nLabel));
@@ -94,6 +116,8 @@ function translatePage() {
   renderStatus("status", planStatus);
   renderStatus("upload-status", uploadStatus);
   renderRunLabel();
+  renderThemeButton();
+  document.dispatchEvent(new Event("kerbside:locale"));
   if (!scenario) return;
   for (const button of byId("scenarios").children) button.firstElementChild.textContent = t(button.dataset.scenario);
   updateScenarioLabels();
@@ -401,9 +425,13 @@ function tableRow(label, values, active = false) {
 
 function itinerary(route) {
   const details = element("details", undefined, "itinerary");
+  details.dataset.vehicle = route.vehicle;
   const heading = element("summary");
+  heading.addEventListener("click", () => {
+    if (!details.open) selectRoute(route.vehicle);
+  });
   const dot = element("span", undefined, "vehicle-dot");
-  dot.style.setProperty("--route", routeColors[route.vehicle - 1]);
+  dot.style.setProperty("--route", "var(--route-" + route.vehicle + ")");
   const label = element("span", t("van", {n: route.vehicle}));
   const summary = t("routeInfo", {km: km(route.km), time: mins(route.minutes), n: num(route.capacity)});
   heading.append(dot, label, element("small", summary, "route-info"));
@@ -423,10 +451,32 @@ function itinerary(route) {
   return details;
 }
 
+function renderOverview(active, objective) {
+  const incident = simulator.incident;
+  byId("incident-banner").hidden = !incident;
+  byId("incident-head").hidden = !incident;
+  byId("incident-road").textContent = incident
+    ? data.edges[incident.blockedRoad].map(districtName).join(" — ") : "";
+  const warning = byId("balanced-closure-warning");
+  const loss = incident && objective === "balanced" && active.net < 0;
+  warning.hidden = !loss;
+  warning.textContent = loss ? t("balancedClosureLoss", {loss: num(-active.net, 2) + " ₽"}) : "";
+  for (const [id, value, format] of [
+    ["km", "km", km], ["time", "makespanMinutes", mins], ["unmet", "unmetAfter", num],
+  ]) {
+    const previous = byId("incident-" + id + "-before");
+    previous.hidden = !incident;
+    previous.textContent = incident ? format(simulator.baseline[value]) : "";
+    byId("incident-" + id).textContent = active ? format(active[value]) : "—";
+  }
+}
+
 function render() {
   const objective = currentObjective();
   simulator.configure(data, scenario?.id, plans?.[objective], appliedInput, objective);
   const active = activePlan();
+  byId("objective-hint").textContent = t(objective + "Hint");
+  renderOverview(active, objective);
   const comparison = byId("comparison");
   const routes = byId("itineraries");
   byId("m-shortage").textContent = active ? num(active.unmetAfter) : "—";
@@ -442,7 +492,7 @@ function render() {
   byId("m-profit-note").textContent = active ? t("gainBreakdown", {margin: money(active.incrementalMargin), cost: money(active.cost)}) : "";
   comparison.replaceChildren();
   if (active) {
-    for (const key of ["coverage", "profit"]) {
+    for (const key of planningObjectives) {
       const plan = key === objective ? active : plans[key];
       comparison.append(tableRow(t(key), [num(plan.unmetAfter), num(plan.km, 1), money(plan.cost), money(plan.net)], objective === key));
     }
@@ -451,15 +501,19 @@ function render() {
   byId("district-rows").replaceChildren(...(active?.zones || []).map((zone) =>
     tableRow(districtName(zone.node), [num(zone.before), num(zone.after), num(zone.demand),
       num(Math.max(0, zone.demand - zone.after)), num(zone.depletedBefore) + " / " + num(zone.depletedAfter)])));
+  if (!active?.routes.some((route) => route.vehicle === selectedVan)) selectedVan = undefined;
   routes.replaceChildren();
   if (active?.routes.length) {
     routes.append(...active.routes.map(itinerary));
-    routes.firstElementChild.open = true;
+    (routes.querySelector(`[data-vehicle="${selectedVan}"]`) || routes.firstElementChild).open = true;
   } else {
-    const key = !active ? "noItinerary" : objective === "profit" ? "keepVans" : "noDepartures";
+    let key = "noDepartures";
+    if (!active) key = "noItinerary";
+    else if (objective === "profit") key = "keepVans";
+    else if (objective === "balanced" && active.unmetAfter > 0) key = "balancedIdle";
     routes.append(element("p", t(key), "empty"));
   }
-  if (!active?.routes.some((route) => route.vehicle === selectedVan)) selectedVan = undefined;
+  updateRouteSelection();
   byId("export-plan").disabled = Boolean(request) || !active?.routes.length;
   renderRouteButtons();
   draw();
@@ -474,10 +528,11 @@ function renderRouteButtons() {
   for (const {vehicle} of list) {
     const button = element("button", undefined, "button route-button");
     button.type = "button";
+    button.dataset.vehicle = vehicle ?? "";
     button.setAttribute("aria-pressed", selectedVan === vehicle);
     if (vehicle) {
       const mark = element("i", undefined, "route-line");
-      mark.style.setProperty("--route", routeColors[vehicle - 1]);
+      mark.style.setProperty("--route", "var(--route-" + vehicle + ")");
       mark.setAttribute("aria-hidden", "true");
       button.append(mark, element("span", t("van", {n: vehicle})));
       button.setAttribute("aria-label", t("mapFilter", {n: vehicle}));
@@ -485,20 +540,42 @@ function renderRouteButtons() {
       button.textContent = t("allRoutes");
     }
     button.addEventListener("click", () => {
-      selectedVan = vehicle;
-      for (const member of group.children) member.setAttribute("aria-pressed", member === button);
-      draw();
+      selectRoute(vehicle);
+      const route = byId("itineraries").querySelector(`[data-vehicle="${vehicle}"]`);
+      if (route) route.open = true;
     });
     group.append(button);
   }
+}
+
+function updateRouteSelection() {
+  const selection = String(selectedVan ?? "");
+  for (const button of byId("route-legend").children) {
+    button.setAttribute("aria-pressed", button.dataset.vehicle === selection);
+  }
+  for (const route of byId("itineraries").querySelectorAll("[data-vehicle]")) {
+    route.toggleAttribute("data-selected", route.dataset.vehicle === selection);
+  }
+}
+
+function selectRoute(vehicle) {
+  selectedVan = vehicle;
+  updateRouteSelection();
+  draw();
 }
 
 function draw() {
   const active = activePlan();
   const before = shownBefore();
   byId("no-data-key").hidden = !active || active.zones.length === scenario.zones.length;
-  map.paint(data, active, {before, selectedVan, locale: state.locale, second: simulator.seconds,
-    blocked: simulator.incident?.blockedRoad, eventSecond: simulator.incident?.eventSecond});
+  const incident = simulator.incident;
+  const showIncident = !before && incident && simulator.seconds >= incident.eventSecond;
+  byId("closure-key").hidden = !showIncident;
+  const visiblePlan = incident && !showIncident ? simulator.baseline : active;
+  byId("vehicle-load-key").hidden = before || !visiblePlan?.routes.length;
+  const hasDetour = map.paint(data, visiblePlan, {before, selectedVan, locale: state.locale, second: simulator.seconds,
+    incident: showIncident ? incident : undefined, baseline: simulator.baseline});
+  byId("detour-key").hidden = !hasDetour;
 }
 
 function exportRoutes() {
@@ -576,7 +653,76 @@ for (const button of document.querySelectorAll("[data-lang]")) button.addEventLi
   remember();
   translatePage();
 });
-document.querySelector(".method-link").addEventListener("click", () => { byId("method").open = true; });
+byId("theme-toggle").addEventListener("click", () => {
+  state.theme = state.theme === "light" ? "dark" : "light";
+  applyTheme();
+  remember();
+  draw();
+});
+
+function currentPage() {
+  const hash = location.hash;
+  if (hash === "#benchmark-v2" || (!hash && location.pathname === "/benchmarks-v2")) return "benchmark";
+  return hash === "#method" ? "method" : "dispatch";
+}
+
+function updatePageTitle() {
+  const page = currentPage();
+  const key = page === "benchmark" ? "externalBenchmark" : page === "method" ? "navMethod" : "title";
+  document.title = "Kerbside — " + t(key);
+}
+
+function showPage(moveFocus = false) {
+  const page = currentPage();
+  const dispatch = page === "dispatch";
+  const main = byId("main");
+  const previous = main.dataset.page;
+  main.dataset.page = page;
+  byId("dispatch-view").hidden = !dispatch;
+  byId("method-view").hidden = dispatch;
+  for (const link of document.querySelectorAll(".main-nav a")) {
+    if ((link.hash === "#dispatch") === dispatch) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (!dispatch && simulator.timer) simulator.pause();
+  updatePageTitle();
+  const heading = byId(dispatch ? "dispatch-title" : page === "benchmark" ? "benchmark-v2-title" : "method-title");
+  if (moveFocus) heading.focus({preventScroll: true});
+  if (page === "benchmark") heading.scrollIntoView();
+  else if (moveFocus) window.scrollTo(0, 0);
+  if (previous && (previous === "dispatch") !== dispatch) {
+    pageAnimation?.cancel();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const view = byId(dispatch ? "dispatch-view" : "method-view");
+      pageAnimation = view.animate([
+        {opacity: 0.62, transform: "translateY(7px)"},
+        {opacity: 1, transform: "translateY(0)"},
+      ], {duration: 210, easing: "ease-out"});
+    }
+  }
+}
+
+function syncPage() {
+  if (byId("main").dataset.page !== currentPage()) showPage(true);
+}
+
+window.addEventListener("hashchange", syncPage);
+window.addEventListener("popstate", () => {
+  syncPage();
+  updateURL();
+});
+for (const link of document.querySelectorAll('a[href="#dispatch"], a[href="#method"], a[href="#benchmark-v2"]')) {
+  link.addEventListener("click", (event) => {
+    if (location.hash === link.hash && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      showPage(true);
+    }
+  });
+}
+document.querySelector(".skip").addEventListener("click", (event) => {
+  event.preventDefault();
+  byId("main").focus();
+});
 byId("reset-tariff").addEventListener("click", () => {
   applyTariff(data.tariff);
   calculate();
@@ -615,6 +761,8 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 async function start() {
+  applyTheme();
+  showPage();
   translatePage();
   setStatus("loading", {}, "pending");
   try {
@@ -625,7 +773,7 @@ async function start() {
     form.elements.objective.value = state.objective;
     for (const period of data.scenarios) {
       const button = element("button", undefined, "scenario");
-      Object.assign(button, {type: "button"});
+      Object.assign(button, {type: "button", title: period.window});
       button.dataset.scenario = period.id;
       button.append(element("span", t(period.id)), element("small", period.window));
       button.addEventListener("click", () => {
