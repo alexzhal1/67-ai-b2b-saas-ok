@@ -6,13 +6,9 @@ const algorithm = byId("benchmark-algorithm");
 const run = byId("benchmark-run");
 const status = byId("benchmark-status");
 const resultSection = byId("external-result");
-const languages = [...document.querySelectorAll("[data-lang]")];
-const url = new URL(location.href);
-const initialLocale = url.searchParams.get("lang");
-let locale = ["en", "ru"].includes(initialLocale) ? initialLocale : navigator.language.startsWith("ru") ? "ru" : "en";
 let message, result, selectedName, selectedMethod;
 
-const t = (key, values) => translate(locale, key, values);
+const t = (key, values) => translate(document.documentElement.lang, key, values);
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -30,7 +26,7 @@ function renderResult() {
   resultSection.hidden = !result;
   if (!result) return;
   const {metrics, solution} = result;
-  const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
+  const number = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 2});
   byId("external-case").textContent = [
     selectedName, selectedMethod === "aco" ? "Ant System" : t("greedy"),
     t(metrics.complete ? "externalComplete" : "externalIncomplete"),
@@ -65,18 +61,10 @@ function renderResult() {
   }));
 }
 
-function translatePage() {
-  document.documentElement.lang = locale;
-  document.title = "Kerbside — " + t("externalBenchmark");
-  for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
-  for (const node of document.querySelectorAll("[data-i18n-label]")) node.setAttribute("aria-label", t(node.dataset.i18nLabel));
-  for (const button of languages) button.setAttribute("aria-pressed", button.dataset.lang === locale);
-  for (const id of ["dispatch-brand", "dispatch-link"]) byId(id).href = "/?lang=" + locale;
-  url.searchParams.set("lang", locale);
-  if (url.href !== location.href) history.replaceState(null, "", url);
+document.addEventListener("kerbside:locale", () => {
   renderStatus(message);
   renderResult();
-}
+});
 
 function clearResult() {
   result = null;
@@ -84,11 +72,6 @@ function clearResult() {
   renderResult();
   renderStatus();
 }
-
-for (const button of languages) button.addEventListener("click", () => {
-  locale = button.dataset.lang;
-  translatePage();
-});
 
 fileInput.addEventListener("change", clearResult);
 algorithm.addEventListener("change", clearResult);
@@ -135,5 +118,3 @@ byId("benchmark-download").addEventListener("click", () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(address), 1000);
 });
-
-translatePage();

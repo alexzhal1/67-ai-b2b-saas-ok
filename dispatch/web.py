@@ -60,7 +60,7 @@ def benchmark_data():
 
 @app.get("/benchmarks-v2", include_in_schema=False)
 def external_benchmark():
-    return FileResponse(STATIC / "benchmarks-v2.html", headers={"Cache-Control": "no-cache"})
+    return home()
 
 
 @app.post("/api/benchmarks-v2/solve")
