@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .benchmarks_v2 import MAX_CASE_BYTES, solve
 from .inventory import MAX_CSV_SIZE, csv_template, custom_scenario
 from .planner import Tariff, compare_objectives
+from .route_sheets import build_route_sheets
 from .scenarios import EDGES, EDGE_METERS, POINT_NAMES_RU, POINTS, SCENARIOS, road_network
 from .simulation import simulate_closure
 
@@ -68,6 +69,7 @@ async def solve_external_benchmark(
     request: HTTPRequest,
     algorithm: Algorithm = "aco",
     seed: Annotated[int, Query(ge=0, le=2_147_483_647)] = 42,
+    include_route_sheets: bool = False,
 ):
     body = bytearray()
     async for chunk in request.stream():
@@ -76,7 +78,10 @@ async def solve_external_benchmark(
         body.extend(chunk)
     try:
         case = json.loads(body)
-        return await run_in_threadpool(solve, case, algorithm, seed)
+        result = await run_in_threadpool(solve, case, algorithm, seed)
+        if include_route_sheets:
+            result["routeSheets"] = build_route_sheets(case, result["solution"])
+        return result
     except (ValueError, RecursionError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 

@@ -703,9 +703,14 @@ details[open] > summary .disclosure-icon::after { margin-top: 3px; transform: ro
 #benchmark-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dispatch #benchmark-routes { display: grid; gap: 6px; }
 .dispatch #benchmark-routes .itinerary { border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
-.dispatch #benchmark-routes summary { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px; list-style: none; }
+.dispatch #benchmark-routes summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 7px; list-style: none; }
+.dispatch #benchmark-routes summary:hover { background: var(--tint); }
 .dispatch #benchmark-routes summary::-webkit-details-marker { display: none; }
 .dispatch #benchmark-routes .fineprint { margin: 0 11px 11px; }
+.benchmark-route-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; min-width: 0; overflow-wrap: anywhere; }
+.benchmark-route-finish { color: var(--muted); font-size: 13px; font-weight: 520; }
+.benchmark-route-label .last-finisher { padding: 1px 5px; border-radius: 4px; background: var(--accent-light); color: var(--accent); font-size: 12px; font-weight: 630; }
+.benchmark-routes .stops { overflow-wrap: anywhere; }
 
 @media (min-width: 1001px) {
   .closure-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 14px; }
