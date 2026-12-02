@@ -496,7 +496,6 @@ function renderRouteButtons() {
 function draw() {
   const active = activePlan();
   const before = shownBefore();
-  byId("map-stamp").textContent = t(before ? "beforeMap" : "afterMap");
   byId("no-data-key").hidden = !active || active.zones.length === scenario.zones.length;
   map.paint(data, active, {before, selectedVan, locale: state.locale, second: simulator.seconds,
     blocked: simulator.incident?.blockedRoad, eventSecond: simulator.incident?.eventSecond});

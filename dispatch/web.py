@@ -16,7 +16,7 @@ from .scenarios import EDGES, EDGE_METERS, POINT_NAMES_RU, POINTS, SCENARIOS, ro
 from .simulation import simulate_closure
 
 STATIC = Path(__file__).resolve().parent / "static"
-app = FastAPI(title="Kerbside", version="3.1.0", redoc_url=None, docs_url=None)
+app = FastAPI(title="Kerbside", version="3.1.1", redoc_url=None, docs_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 ScenarioId = Literal["morning", "daytime", "evening", "night"]
 Language = Literal["en", "ru"]

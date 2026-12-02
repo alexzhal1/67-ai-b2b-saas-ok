@@ -16,8 +16,9 @@ class IncidentSimulator {
     this.clock = document.getElementById("sim-elapsed");
     this.seconds = 0;
     this.slider.addEventListener("input", () => {
+      const seconds = this.slider.valueAsNumber;
       this.pause();
-      this.seek(Number(this.slider.value));
+      this.seek(seconds);
     });
     this.play.addEventListener("click", () => this.timer ? this.pause() : this.start());
     this.reset.addEventListener("click", () => {
@@ -117,21 +118,23 @@ class IncidentSimulator {
 
   updateControls() {
     const busy = Boolean(this.controller);
+    const duration = this.duration;
     this.play.textContent = this.t(this.timer ? "simPause" : "simPlay");
-    this.slider.max = this.duration;
-    this.slider.value = this.seconds;
-    this.slider.disabled = busy || !this.duration;
-    this.play.disabled = busy || !this.duration;
+    this.slider.max = duration;
+    if (this.slider.valueAsNumber !== this.seconds) this.slider.valueAsNumber = this.seconds;
+    this.slider.style.setProperty("--progress", (duration ? this.seconds / duration * 100 : 0) + "%");
+    this.slider.disabled = busy || !duration;
+    this.play.disabled = busy || !duration;
     this.reset.disabled = busy || (!this.seconds && !this.incident);
-    this.close.disabled = busy || !this.duration || Boolean(this.incident) || this.seconds >= this.duration;
-    this.road.disabled = busy || !this.duration || Boolean(this.incident);
+    this.close.disabled = busy || !duration || Boolean(this.incident) || this.seconds >= duration;
+    this.road.disabled = busy || !duration || Boolean(this.incident);
     const clock = Math.floor(this.seconds / 60) + ":" + String(this.seconds % 60).padStart(2, "0");
     this.clock.textContent = clock;
     this.slider.setAttribute("aria-valuetext", clock);
     this.status.dataset.state = this.error ? "error" : "";
     if (busy) this.status.textContent = this.t("simPending");
     else if (this.error) this.status.textContent = this.t("simRetry");
-    else if (!this.duration) this.status.textContent = this.t("simIdle");
+    else if (!duration) this.status.textContent = this.t("simIdle");
     else if (this.incident) {
       const result = this.incident;
       this.status.textContent = this.t("simApplied", {

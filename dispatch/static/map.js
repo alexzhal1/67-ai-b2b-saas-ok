@@ -1,9 +1,10 @@
 "use strict";
 
-const routeColors = ["#1558b0", "#843b94", "#127263", "#a95618", "#683c42"];
+const routeColors = ["#2b5a89", "#804954", "#226b58", "#925219", "#5e4d86"];
 const routeDashes = [[], [8, 4], [2, 4], [9, 3, 2, 3], [6, 2, 2, 2]];
 const leftLabels = new Set([3, 6, 8, 11]);
 const smallMapLabels = new Set([0, 1, 3, 4, 7, 8, 9]);
+const mapPaper = "#f0eee4";
 
 class DispatchMap {
   constructor(canvas) {
@@ -31,8 +32,10 @@ class DispatchMap {
 
   backdrop(data) {
     const ctx = this.ctx;
-    ctx.fillStyle = "#e8edf5";
+    ctx.fillStyle = mapPaper;
     ctx.fillRect(0, 0, 990, 540);
+    for (let x = 40; x < 990; x += 50) this.line([[x, 0], [x, 540]], "#e4e1d5", 1);
+    for (let y = 25; y < 540; y += 50) this.line([[0, y], [990, y]], "#e4e1d5", 1);
 
     const parks = [
       "M0 12 L155 10 Q211 10 236 51 L197 100 L0 116 Z",
@@ -40,37 +43,16 @@ class DispatchMap {
       "M762 426 L791 353 L847 356 L886 399 L858 473 L779 504 Z",
       "M460 42 L529 15 L597 53 L595 82 L530 93 L471 76 Z",
     ];
-    ctx.fillStyle = "#d8e7e2";
+    ctx.fillStyle = "#e0e6d5";
     for (const park of parks) ctx.fill(new Path2D(park));
 
-    const blocks = [
-      [18, 128, 184, 386, 26], [177, 76, 446, 310, 30], [385, 142, 607, 372, 29],
-      [215, 281, 515, 506, 32], [716, 46, 985, 360, 31], [805, 338, 985, 503, 28],
-    ];
-    for (const [x0, y0, x1, y1, step] of blocks) {
-      for (let y = y0; y < y1; y += step) {
-        for (let x = x0; x < x1; x += step + 8) {
-          const pattern = (x * 17 + y * 13) % 29;
-          if (pattern < 5) continue;
-          ctx.fillStyle = pattern % 3 === 0 ? "#d4dfea" : "#dde5ef";
-          ctx.fillRect(x + pattern % 8, y + pattern % 5, 13 + pattern % 14, 9 + pattern % 9);
-        }
-      }
-    }
-
     const river = new Path2D("M655 -24 C605 57 685 111 658 169 C633 225 629 250 650 301 C676 360 679 394 649 434 C617 476 662 525 707 567");
-    ctx.strokeStyle = "#f1f3f7";
-    ctx.lineWidth = 59;
-    ctx.stroke(river);
-    ctx.strokeStyle = "#bfd8ee";
-    ctx.lineWidth = 43;
-    ctx.stroke(river);
-    ctx.strokeStyle = "#9ec5e3";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#d1e1df";
+    ctx.lineWidth = 38;
     ctx.stroke(river);
     const roads = data.edges.map(([from, to]) => [data.points[from], data.points[to]].map((p) => [p.x, p.y]));
-    for (const road of roads) this.line(road, "#c6d1e0", 9);
-    for (const road of roads) this.line(road, "#fafbff", 6.5);
+    for (const road of roads) this.line(road, "#acb6aa", 3.2);
+    for (const road of roads) this.line(road, "#fffefa", 1.6);
   }
 
   paint(data, plan, {before, selectedVan, locale, second, blocked, eventSecond}) {
@@ -85,7 +67,7 @@ class DispatchMap {
     const mapHeight = Math.min(height, 65 + width * 0.72);
     const sy = mapHeight / 540;
     const offsetY = (height - mapHeight) / 2;
-    ctx.fillStyle = "#e8edf5";
+    ctx.fillStyle = mapPaper;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(density * sx, 0, 0, density * sy, 0, density * offsetY);
     ctx.lineCap = "round";
@@ -179,7 +161,7 @@ class DispatchMap {
       ctx.beginPath();
       if (!index) ctx.roundRect(x - 7, y - 7, 14, 14, 3);
       else ctx.arc(x, y, unmet ? (compact ? 8 : 10) : 5.4, 0, 2 * Math.PI);
-      ctx.fillStyle = !index ? "#203c62" : !zone ? "#67778a" : unmet ? "#aa3b20" : "#18725e";
+      ctx.fillStyle = !index ? "#26372d" : !zone ? "#687268" : unmet ? "#963d2a" : "#287352";
       ctx.fill();
       ctx.strokeStyle = "#fcfdff";
       ctx.lineWidth = 1.6;
@@ -199,9 +181,9 @@ class DispatchMap {
       ctx.textAlign = above ? "center" : left ? "right" : "left";
       ctx.textBaseline = "middle";
       ctx.font = `650 ${compact ? 9 : 11}px "Golos", sans-serif`;
-      ctx.strokeStyle = "#f5f8fd";
+      ctx.strokeStyle = "#f6f4ec";
       ctx.lineWidth = 3.8;
-      ctx.fillStyle = "#273e58";
+      ctx.fillStyle = "#303b31";
       const labelX = x + (above ? 0 : left ? -11 : 11);
       const lift = above || index === 5 || index === 8;
       const labelY = y + (lift ? -14 : 0);
