@@ -86,6 +86,7 @@ function districtName(id) {
 function translatePage() {
   document.documentElement.lang = state.locale;
   document.title = "Kerbside — " + t("title");
+  byId("external-benchmark-link").href = "/benchmarks-v2?lang=" + state.locale;
   formats = [0, 1, 2, 3].map((digits) => new Intl.NumberFormat(state.locale, {maximumFractionDigits: digits}));
   for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
   for (const node of document.querySelectorAll("[data-i18n-label]")) node.setAttribute("aria-label", t(node.dataset.i18nLabel));

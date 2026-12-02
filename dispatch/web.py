@@ -1,28 +1,32 @@
 from dataclasses import replace
+import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request as HTTPRequest
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .benchmarks_v2 import MAX_CASE_BYTES, solve
 from .inventory import MAX_CSV_SIZE, csv_template, custom_scenario
 from .planner import Tariff, compare_objectives
 from .scenarios import EDGES, EDGE_METERS, POINT_NAMES_RU, POINTS, SCENARIOS, road_network
 from .simulation import simulate_closure
 
 STATIC = Path(__file__).resolve().parent / "static"
-app = FastAPI(title="Kerbside", version="3.0.1", redoc_url=None, docs_url=None)
+app = FastAPI(title="Kerbside", version="3.1.0", redoc_url=None, docs_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 ScenarioId = Literal["morning", "daytime", "evening", "night"]
 Language = Literal["en", "ru"]
+Algorithm = Literal["aco", "greedy"]
 Capacity = Annotated[int, Field(ge=1, le=120)]
 
 
 class Request(BaseModel):
     scenario: ScenarioId = "morning"
-    algorithm: Literal["aco", "greedy"] = "aco"
+    algorithm: Algorithm = "aco"
     departure: int = Field(500, ge=0, le=100_000)
     perKm: int = Field(60, ge=0, le=10_000)
     margin: int = Field(110, ge=0, le=10_000)
@@ -52,6 +56,29 @@ def health():
 @app.get("/api/benchmark")
 def benchmark_data():
     return FileResponse(STATIC.parents[1] / "benchmark-results.json", media_type="application/json")
+
+
+@app.get("/benchmarks-v2", include_in_schema=False)
+def external_benchmark():
+    return FileResponse(STATIC / "benchmarks-v2.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/benchmarks-v2/solve")
+async def solve_external_benchmark(
+    request: HTTPRequest,
+    algorithm: Algorithm = "aco",
+    seed: Annotated[int, Query(ge=0, le=2_147_483_647)] = 42,
+):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_CASE_BYTES:
+            raise HTTPException(status_code=413, detail="Case exceeds 256 KiB")
+        body.extend(chunk)
+    try:
+        case = json.loads(body)
+        return await run_in_threadpool(solve, case, algorithm, seed)
+    except (ValueError, RecursionError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @app.get("/api/scenarios")
