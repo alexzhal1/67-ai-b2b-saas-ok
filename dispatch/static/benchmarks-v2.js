@@ -22,6 +22,10 @@ function renderStatus(key) {
   status.classList.toggle("negative", ["externalTooLarge", "externalInvalid", "externalFailed"].includes(key));
 }
 
+function renderFileName() {
+  byId("benchmark-filename").textContent = fileInput.files[0]?.name ?? t("externalChooseFile");
+}
+
 function renderResult() {
   resultSection.hidden = !result;
   if (!result) return;
@@ -40,7 +44,12 @@ function renderResult() {
     const details = element("details", "");
     details.className = "itinerary";
     details.open = opened[index] || false;
-    details.append(element("summary", route.truck_id));
+    const summary = element("summary", route.truck_id);
+    const disclosure = element("span", "");
+    disclosure.className = "disclosure-icon";
+    disclosure.setAttribute("aria-hidden", "true");
+    summary.append(disclosure);
+    details.append(summary);
     if (route.stops.length === 0) {
       const idle = element("p", t("externalIdle"));
       idle.className = "fineprint";
@@ -62,6 +71,7 @@ function renderResult() {
 }
 
 document.addEventListener("kerbside:locale", () => {
+  renderFileName();
   renderStatus(message);
   renderResult();
 });
@@ -73,7 +83,11 @@ function clearResult() {
   renderStatus();
 }
 
-fileInput.addEventListener("change", clearResult);
+fileInput.addEventListener("change", () => {
+  renderFileName();
+  clearResult();
+});
+renderFileName();
 algorithm.addEventListener("change", clearResult);
 byId("benchmark-form").addEventListener("submit", async (event) => {
   event.preventDefault();

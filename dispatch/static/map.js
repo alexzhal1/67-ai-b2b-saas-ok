@@ -52,12 +52,12 @@ class DispatchMap {
     const styles = getComputedStyle(this.canvas);
     const color = (name) => styles.getPropertyValue("--" + name).trim();
     this.palette = {
-      paper: color("map-paper"), park: color("map-park"), river: color("map-river"),
+      paper: color("map-paper"), grid: color("map-grid"), park: color("map-park"), river: color("map-river"),
       road: color("map-road"), roadShadow: color("map-road-shadow"), label: color("map-label"),
       unmet: color("map-unmet"),
       loadReady: color("load-ready"), loadDepleted: color("load-depleted"), loadEmpty: color("load-empty"),
-      covered: color("cover"), depot: color("deep"), noData: color("no-data"),
-      closed: color("shortage"), warning: color("warning"), focus: color("accent"),
+      covered: color("map-covered"), depot: color("map-depot"), noData: color("map-no-data"),
+      closed: color("map-unmet"), warning: color("map-warning"), focus: color("map-focus"),
       routes: Array.from({length: 5}, (_, index) => color("route-" + (index + 1))),
     };
   }
@@ -84,6 +84,8 @@ class DispatchMap {
     const ctx = this.ctx;
     ctx.fillStyle = this.palette.paper;
     ctx.fillRect(0, 0, 990, 540);
+    for (let x = 38; x < 990; x += 54) this.line([[x, 0], [x, 540]], this.palette.grid, .75);
+    for (let y = 29; y < 540; y += 54) this.line([[0, y], [990, y]], this.palette.grid, .75);
 
     const parks = [
       "M0 12 L155 10 Q211 10 236 51 L197 100 L0 116 Z",
@@ -99,8 +101,8 @@ class DispatchMap {
     ctx.lineWidth = 38;
     ctx.stroke(river);
     const roads = data.edges.map(([from, to]) => [data.points[from], data.points[to]].map((p) => [p.x, p.y]));
-    for (const road of roads) this.line(road, this.palette.roadShadow, 3.2);
-    for (const road of roads) this.line(road, this.palette.road, 1.6);
+    for (const road of roads) this.line(road, this.palette.roadShadow, 4.2);
+    for (const road of roads) this.line(road, this.palette.road, 2.6);
   }
 
   paint(data, plan, {before, selectedVan, locale, second, incident, baseline}) {
@@ -335,7 +337,7 @@ class DispatchMap {
       const left = leftLabels.has(index);
       ctx.textAlign = above ? "center" : left ? "right" : "left";
       ctx.textBaseline = "middle";
-      ctx.font = `650 ${compact ? 9 : 11}px "Golos", sans-serif`;
+      ctx.font = `650 ${compact ? 10 : 12}px "Inter Tight", "Golos", sans-serif`;
       ctx.strokeStyle = this.palette.paper;
       ctx.lineWidth = 3.8;
       ctx.fillStyle = this.palette.label;

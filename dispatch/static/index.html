@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b141f">
+  <meta name="theme-color" content="#f4f3ef">
   <script>
     try {
-      if (JSON.parse(localStorage.getItem("kerbside-v3"))?.theme === "light") {
-        document.documentElement.dataset.theme = "light";
+      if (JSON.parse(localStorage.getItem("kerbside-v3"))?.theme === "dark") {
+        document.documentElement.dataset.theme = "dark";
       }
     } catch {
       // The dispatcher can still start when storage is disabled.
@@ -15,14 +15,15 @@
   </script>
   <title>Kerbside — Dispatch planner</title>
   <link rel="icon" href="/static/kerbside.png">
-  <link rel="preload" href="/static/GolosText.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/static/InterTight-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/InterTight-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/styles.css?v=3.1.1">
-  <link rel="stylesheet" href="/static/dispatch.css?v=11">
-  <script defer src="/static/i18n.js?v=3.6.0"></script>
-  <script defer src="/static/map.js?v=3.6.2"></script>
-  <script defer src="/static/simulator.js?v=3.3.0"></script>
-  <script defer src="/static/app.js?v=3.6.1"></script>
-  <script type="module" src="/static/benchmarks-v2.js?v=3.3.0"></script>
+  <link rel="stylesheet" href="/static/dispatch.css?v=24">
+  <script defer src="/static/i18n.js?v=3.6.7"></script>
+  <script defer src="/static/map.js?v=3.6.4"></script>
+  <script defer src="/static/simulator.js?v=3.3.2"></script>
+  <script defer src="/static/app.js?v=3.6.5"></script>
+  <script type="module" src="/static/benchmarks-v2.js?v=3.3.1"></script>
 </head>
 <body class="dispatch">
   <a class="skip" href="#main" data-i18n="skip">Skip to planner</a>
@@ -31,11 +32,12 @@
       <a class="brand" href="#dispatch" aria-label="Kerbside"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>Kerbside</a>
       <nav class="main-nav" data-i18n-label="navigation" aria-label="Navigation">
         <a href="#dispatch" aria-current="page" data-i18n="navDispatch">Dispatch</a>
-        <a href="#method" data-i18n="navMethod">Method &amp; benchmark</a>
+        <a href="#method" data-i18n="navMethod">Method</a>
+        <a href="#benchmark-v2" id="external-benchmark-link" data-i18n="externalBenchmark">Benchmark v2</a>
       </nav>
       <div class="header-actions">
-        <button type="button" class="button outline theme-toggle" id="theme-toggle" aria-label="Switch to light theme">
-          <span class="theme-icon" aria-hidden="true">◐</span><span id="theme-action">Light</span>
+        <button type="button" class="button quiet theme-toggle" id="theme-toggle" aria-label="Switch to dark theme">
+          <span class="theme-icon" aria-hidden="true"></span><span id="theme-action">Dark</span>
         </button>
         <div class="language" role="group" data-i18n-label="language" aria-label="Language">
           <button type="button" data-lang="en" aria-pressed="true" lang="en" aria-label="English">EN</button>
@@ -46,147 +48,209 @@
   </header>
   <main class="shell" id="main" tabindex="-1">
     <div id="dispatch-view">
-      <div class="page-heading">
-        <h1 id="dispatch-title" tabindex="-1" data-i18n="title">Scooter dispatch</h1>
-        <div class="heading-actions">
-          <a class="button outline" id="external-benchmark-link" href="#benchmark-v2" data-i18n="externalBenchmark">Benchmark v2</a>
-          <button type="button" class="button light" id="edit-inventory" disabled><span class="ico ico-edit" aria-hidden="true"></span><span data-i18n="editInventory">Edit districts</span></button>
-        </div>
+      <div class="page-heading dispatch-heading">
+        <h1 id="dispatch-title" tabindex="-1" data-i18n="title">Route plan</h1>
+        <button type="button" class="button outline" id="edit-inventory" data-i18n-label="editInventory" aria-label="Edit district data" disabled>
+          <span class="ico ico-edit" aria-hidden="true"></span>
+          <span class="edit-long" data-i18n="editInventory">Edit district data</span>
+          <span class="edit-short" data-i18n="inventoryShort" aria-hidden="true">Data</span>
+        </button>
       </div>
+      <div class="scenario-picker" role="group" data-i18n-label="demandWindow" aria-label="Demand window" id="scenarios"></div>
       <div class="workspace">
-        <aside class="controls surface" aria-labelledby="controls-title">
-          <div class="section-head controls-head"><div><h2 id="controls-title" data-i18n="settings">Plan settings</h2><p id="fleet"></p></div></div>
-          <div class="scenario-picker" role="group" data-i18n-label="demandWindow" aria-label="Demand window" id="scenarios"></div>
-          <form id="settings" novalidate autocomplete="off">
-            <label class="field"><span data-i18n="planner">Planner</span>
-              <select name="algorithm"><option value="aco">Ant System</option><option value="greedy" data-i18n="greedy">Greedy</option></select>
-            </label>
-            <label class="field"><span data-i18n="objective">Planning objective</span>
-              <select name="objective" aria-describedby="objective-hint">
-                <option value="coverage" data-i18n="coverage">Cover demand</option>
-                <option value="balanced" data-i18n="balanced">Balanced</option>
-                <option value="profit" data-i18n="profit">Maximize gain</option>
-              </select>
-            </label>
-            <p class="fineprint objective-hint" id="objective-hint">Cover as much demand as possible, then prefer shorter routes.</p>
-            <details class="settings-group" id="tariff-section">
-              <summary><span data-i18n="transport">Transport costs</span><span id="tariff-summary"></span></summary>
-              <div class="group-body">
-                <label class="field compact"><span data-i18n="departureFee">Departure fee</span><span class="input-unit"><input name="departure" type="number" min="0" max="100000" step="1" required value="500"><span data-i18n="perVan">₽ / van</span></span></label>
-                <label class="field compact"><span data-i18n="distanceRate">Distance tariff</span><span class="input-unit"><input name="perKm" type="number" min="0" max="10000" step="1" required value="60"><span data-i18n="perKm">₽ / km</span></span></label>
-                <label class="field compact"><span data-i18n="tripMargin">Margin per trip</span><span class="input-unit"><input name="margin" type="number" min="0" max="10000" step="1" required value="110"><span data-i18n="perTrip">₽ / trip</span></span></label>
-                <button type="button" class="button quiet" id="reset-tariff" data-i18n="resetTariff">Reset tariffs</button>
+        <div class="network-pane">
+          <section class="board" aria-labelledby="city-heading">
+            <header class="section-head board-head">
+              <h2 id="city-heading" data-i18n="city">Route map</h2>
+              <fieldset class="switch map-toggle">
+                <legend class="sr-only" data-i18n="mapState">Map state</legend>
+                <label><input type="radio" name="map" value="before"><span data-i18n="beforePlan">Before plan</span></label>
+                <label><input type="radio" name="map" value="after" checked><span data-i18n="afterPlan">After plan</span></label>
+              </fieldset>
+              <p id="scenario-description"></p>
+            </header>
+            <div class="map-viewport">
+              <canvas id="city-map" role="img" data-i18n-label="mapAlt" aria-label="District shortages and vehicle routes. The tables below contain the same data." aria-describedby="scenario-description"></canvas>
+              <div id="vehicle-numbers" aria-hidden="true"></div>
+            </div>
+            <div class="legend">
+              <div class="map-key">
+                <span><i class="legend-dot shortage"></i><span data-i18n="shortage">Shortage</span></span>
+                <span><i class="legend-dot balanced"></i><span data-i18n="covered">Covered</span></span>
+                <span><i class="legend-depot"></i><span data-i18n="depot">Depot</span></span>
+                <span id="closure-key" hidden><i class="legend-closed"></i><span data-i18n="roadClosed">Road closed</span></span>
+                <span id="detour-key" hidden><i class="legend-detour"></i><span data-i18n="detour">New road segments</span></span>
+                <span id="no-data-key" hidden><i class="legend-dot no-data"></i><span data-i18n="noData">No data</span></span>
               </div>
-            </details>
-            <details class="settings-group" id="fleet-section">
-              <summary><span data-i18n="fleetTitle">Fleet and shift</span><span id="fleet-summary"></span></summary>
-              <div class="group-body">
-                <div class="two-fields">
-                  <label class="field"><span data-i18n="vanCount">Vans</span><select id="van-count" name="vanCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-                  <label class="field"><span data-i18n="routeMinutes">Route limit, min</span><input id="shift-minutes" name="shiftMinutes" type="number" min="10" max="180" step="1" required></label>
+              <div class="vehicle-load-key" id="vehicle-load-key" hidden>
+                <span><i class="load-swatch load-ready" aria-hidden="true"></i><span data-i18n="loadReady">Charged on board</span></span>
+                <span><i class="load-swatch load-depleted" aria-hidden="true"></i><span data-i18n="loadDepleted">Depleted on board</span></span>
+                <span><i class="load-swatch load-empty" aria-hidden="true"></i><span data-i18n="loadEmpty">Free capacity</span></span>
+              </div>
+              <div id="route-legend" role="group" data-i18n-label="mapRoutes" aria-label="Map routes"></div>
+            </div>
+          </section>
+        </div>
+        <div class="plan-pane">
+          <section class="simulation" aria-labelledby="simulation-heading">
+            <div class="section-head">
+              <h2 id="simulation-heading" data-i18n="simulation">Route simulation</h2>
+              <button type="button" class="button quiet" id="reset-sim" data-i18n="resetSim" disabled>Back to start</button>
+            </div>
+            <div class="simulation-playback">
+              <button type="button" class="button primary" id="play-sim" data-i18n="simPlay" disabled>Play routes</button>
+              <div class="timeline">
+                <label for="sim-time" data-i18n="simTime">Elapsed since departure</label><output for="sim-time" id="sim-elapsed">0:00</output>
+                <input id="sim-time" name="sim-time" min="0" max="0" step="1" value="0" type="range" disabled>
+              </div>
+            </div>
+            <p id="playback-status" class="fineprint" role="status" hidden></p>
+          </section>
+          <details class="closure-panel" id="closure-panel">
+            <summary>
+              <span class="closure-title" data-i18n="closureTitle">Road closure</span>
+              <span id="closure-state" class="closure-state"></span>
+              <span class="disclosure-icon" aria-hidden="true"></span>
+            </summary>
+            <form id="closure-form" class="closure-form" novalidate autocomplete="off">
+              <div class="closure-fields">
+                <div class="road-field">
+                  <div class="road-caption"><label for="road-select" data-i18n="chooseRoad">Road to close</label><span id="road-duration"></span></div>
+                  <select id="road-select" name="road-select" aria-describedby="road-duration" required disabled>
+                    <option value="" disabled data-i18n="roadPlaceholder">Choose a road</option>
+                  </select>
                 </div>
-                <div class="two-fields" id="capacity-fields"></div>
-                <button type="button" class="button quiet" id="reset-fleet" data-i18n="resetFleet">Reset fleet</button>
+                <fieldset class="closure-time" aria-describedby="closure-time-error">
+                  <legend data-i18n="closureTime">Closure time from departure</legend>
+                  <div class="closure-time-controls">
+                    <label class="input-unit"><span class="sr-only" data-i18n="closureMinutes">Minutes</span><input id="closure-minutes" name="minutes" type="number" inputmode="numeric" min="0" max="179" step="1" value="0" required disabled><span aria-hidden="true" data-i18n="minUnit">min</span></label>
+                    <label class="input-unit"><span class="sr-only" data-i18n="closureSeconds">Seconds</span><input id="closure-seconds" name="seconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="0" required disabled><span aria-hidden="true" data-i18n="closureSecondUnit">sec</span></label>
+                    <button type="button" class="button quiet" id="use-sim-time" data-i18n="useSimTime" disabled>Use playback time</button>
+                  </div>
+                </fieldset>
               </div>
+              <div class="closure-footer">
+                <button type="submit" class="button danger" id="close-road" data-i18n="closeRoad" disabled>Close road and replan</button>
+                <button type="button" class="button outline" id="reset-closure" data-i18n="removeClosure" hidden>Remove closure</button>
+              </div>
+              <p id="closure-time-error" class="status" role="status" hidden></p>
+              <p id="sim-status" class="status sim-status" role="status" hidden></p>
+            </form>
+          </details>
+          <aside class="planning-controls" aria-labelledby="controls-title">
+            <details class="controls" id="controls-panel" open>
+              <summary class="controls-head"><span class="controls-title" id="controls-title" data-i18n="settings">Plan settings</span><span id="fleet"></span></summary>
+              <form id="settings" novalidate autocomplete="off">
+                <div class="plan-options">
+                <label class="field"><span data-i18n="planner">Planner</span>
+                  <select name="algorithm"><option value="aco">Ant System</option><option value="greedy" data-i18n="greedy">Greedy</option></select>
+                </label>
+                <label class="field"><span data-i18n="objective">Planning objective</span>
+                  <select name="objective" aria-describedby="objective-hint">
+                    <option value="coverage" data-i18n="coverage">Cover demand</option>
+                    <option value="balanced" data-i18n="balanced">Balanced</option>
+                    <option value="profit" data-i18n="profit">Maximize gain</option>
+                  </select>
+                </label>
+                <p class="fineprint objective-hint" id="objective-hint">Cover as much demand as possible, then prefer shorter routes.</p>
+                </div>
+                <div class="plan-advanced">
+                <details class="settings-group" id="tariff-section">
+                  <summary><span data-i18n="transport">Transport costs</span><span id="tariff-summary"></span></summary>
+                  <div class="group-body">
+                    <label class="field compact"><span data-i18n="departureFee">Departure fee</span><span class="input-unit"><input name="departure" type="number" min="0" max="100000" step="1" required value="500"><span data-i18n="perVan">₽ / van</span></span></label>
+                    <label class="field compact"><span data-i18n="distanceRate">Distance tariff</span><span class="input-unit"><input name="perKm" type="number" min="0" max="10000" step="1" required value="60"><span data-i18n="perKm">₽ / km</span></span></label>
+                    <label class="field compact"><span data-i18n="tripMargin">Margin per trip</span><span class="input-unit"><input name="margin" type="number" min="0" max="10000" step="1" required value="110"><span data-i18n="perTrip">₽ / trip</span></span></label>
+                    <button type="button" class="button quiet" id="reset-tariff" data-i18n="resetTariff">Reset tariffs</button>
+                  </div>
+                </details>
+                <details class="settings-group" id="fleet-section">
+                  <summary><span data-i18n="fleetTitle">Fleet and shift</span><span id="fleet-summary"></span></summary>
+                  <div class="group-body">
+                    <div class="two-fields">
+                      <label class="field"><span data-i18n="vanCount">Vans</span><select id="van-count" name="vanCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+                      <label class="field"><span data-i18n="routeMinutes">Route limit, min</span><input id="shift-minutes" name="shiftMinutes" type="number" min="10" max="180" step="1" required></label>
+                    </div>
+                    <div class="two-fields" id="capacity-fields"></div>
+                    <button type="button" class="button quiet" id="reset-fleet" data-i18n="resetFleet">Reset fleet</button>
+                  </div>
+                </details>
+                </div>
+                <div class="run-row">
+                  <button type="submit" class="button primary" id="run" disabled><span class="ico ico-arrow" aria-hidden="true"></span><span id="run-label" data-i18n="calculate">Calculate plan</span></button>
+                  <p id="status" class="status" role="status" aria-live="polite"></p>
+                </div>
+              </form>
             </details>
-            <div class="run-row">
-              <button type="submit" class="button primary" id="run" disabled><span class="ico ico-calc" aria-hidden="true"></span><span id="run-label" data-i18n="calculate">Calculate plan</span></button>
-              <p id="status" class="status" role="status" aria-live="polite"></p>
-            </div>
-          </form>
-        </aside>
-        <section class="board surface" aria-labelledby="city-heading">
-          <header class="section-head board-head">
-            <div><h2 id="city-heading" data-i18n="city">Network map</h2><p id="scenario-description"></p></div>
-            <fieldset class="switch map-toggle">
-              <legend class="sr-only" data-i18n="mapState">Map state</legend>
-              <label><input type="radio" name="map" value="before"><span data-i18n="before">Before</span></label>
-              <label><input type="radio" name="map" value="after" checked><span data-i18n="afterPlan">After plan</span></label>
-            </fieldset>
-          </header>
-          <div class="map-viewport">
-            <canvas id="city-map" role="img" data-i18n-label="mapAlt" aria-label="District shortages and vehicle routes. The tables below contain the same data."></canvas>
-            <div id="vehicle-numbers" aria-hidden="true"></div>
-          </div>
-          <div class="legend">
-            <div class="map-key">
-              <span><i class="legend-dot shortage"></i><span data-i18n="shortage">Shortage</span></span>
-              <span><i class="legend-dot balanced"></i><span data-i18n="covered">Covered</span></span>
-              <span><i class="legend-depot"></i><span data-i18n="depot">Depot</span></span>
-              <span id="closure-key" hidden><i class="legend-closed"></i><span data-i18n="roadClosed">Road closed</span></span>
-              <span id="detour-key" hidden><i class="legend-detour"></i><span data-i18n="detour">New road segments</span></span>
-              <span id="no-data-key" hidden><i class="legend-dot no-data"></i><span data-i18n="noData">No data</span></span>
-            </div>
-            <div class="vehicle-load-key" id="vehicle-load-key" hidden>
-              <span><i class="load-swatch load-ready" aria-hidden="true"></i><span data-i18n="loadReady">Charged on board</span></span>
-              <span><i class="load-swatch load-depleted" aria-hidden="true"></i><span data-i18n="loadDepleted">Depleted on board</span></span>
-              <span><i class="load-swatch load-empty" aria-hidden="true"></i><span data-i18n="loadEmpty">Free capacity</span></span>
-            </div>
-            <div id="route-legend" role="group" data-i18n-label="mapRoutes" aria-label="Map routes"></div>
-          </div>
-        </section>
-        <aside class="dispatch-rail">
-          <section class="overview surface" aria-labelledby="overview-heading">
-            <h2 id="overview-heading" data-i18n="overview">Plan overview</h2>
-            <div class="incident-banner" id="incident-banner" hidden>
-              <span class="incident-mark" aria-hidden="true">!</span>
-              <div><strong data-i18n="roadClosed">Road closed</strong><p id="incident-road"></p></div>
-            </div>
-            <table class="incident-metrics">
-              <thead id="incident-head" hidden><tr><td></td><th scope="col" data-i18n="beforeIncident">Before closure</th><th scope="col" data-i18n="afterIncident">After replan</th></tr></thead>
-              <tbody>
-                <tr><th scope="row" data-i18n="distance">Distance</th><td id="incident-km-before" hidden></td><td id="incident-km">—</td></tr>
-                <tr><th scope="row" data-i18n="completionShort">Finish time</th><td id="incident-time-before" hidden></td><td id="incident-time">—</td></tr>
-                <tr><th scope="row" data-i18n="unmetShort">Unmet</th><td id="incident-unmet-before" hidden></td><td id="incident-unmet">—</td></tr>
-              </tbody>
-            </table>
-            <p class="fineprint incident-loss" id="balanced-closure-warning" role="status" hidden></p>
-          </section>
-          <section class="itineraries surface" aria-labelledby="itinerary-heading">
-            <h2 id="itinerary-heading" data-i18n="itineraries">Vehicle itineraries</h2>
-            <div id="itineraries"></div>
-          </section>
-        </aside>
-        <section class="simulation surface" aria-labelledby="simulation-heading">
+          </aside>
+        </div>
+        <section class="itineraries" aria-labelledby="itinerary-heading">
           <div class="section-head">
-            <div><h2 id="simulation-heading" data-i18n="simulation">Road closure simulator</h2><p data-i18n="simulationHint">Set the time, then choose a road to close.</p></div>
-            <button type="button" class="button outline" id="reset-sim" data-i18n="resetSim" disabled>Reset simulation</button>
+            <h2 id="itinerary-heading" data-i18n="itineraries">Vehicle itineraries</h2>
+            <button type="button" class="button outline" id="export-plan" disabled><span class="ico ico-download" aria-hidden="true"></span><span data-i18n="exportRoutes">Export routes</span></button>
           </div>
-          <div class="simulation-grid">
-            <button type="button" class="button light" id="play-sim" disabled>Play</button>
-            <div class="timeline">
-              <label for="sim-time" data-i18n="simTime">Elapsed since departure</label><output for="sim-time" id="sim-elapsed">0:00</output>
-              <input id="sim-time" name="sim-time" min="0" max="0" step="1" value="0" type="range" disabled>
-            </div>
-            <label class="road-field"><span data-i18n="chooseRoad">Road to close</span><select id="road-select" name="road-select" disabled></select></label>
-            <button type="button" class="button primary" id="close-road" data-i18n="closeRoad" disabled>Close road and replan</button>
-          </div>
-          <p id="sim-status" class="status sim-status" role="status" aria-live="polite"></p>
+          <div id="itineraries"></div>
         </section>
       </div>
       <section class="results" aria-labelledby="results-title">
-        <div class="results-heading">
-          <h2 id="results-title" data-i18n="results">Plan results</h2>
-          <button type="button" class="button light" id="export-plan" disabled><span class="ico ico-download" aria-hidden="true"></span><span data-i18n="exportRoutes">Export routes</span></button>
+        <h2 class="results-heading" id="results-title" data-i18n="results">Plan results</h2>
+        <div class="plan-summary">
+          <div class="incident-banner" id="incident-banner" hidden>
+            <strong data-i18n="closureTitle">Road closure</strong><span id="incident-road"></span>
+          </div>
+          <dl class="plan-readings" id="metrics">
+            <div>
+              <dt data-i18n="unmetShort">Unmet</dt>
+              <dd>
+                <span id="incident-unmet-before" class="reading-before" hidden>
+                  <span class="sr-only" data-i18n="beforeIncident">Before closure</span><span data-prev></span><span aria-hidden="true">→</span>
+                </span>
+                <span id="m-shortage">—</span>
+              </dd>
+              <dd class="reading-note" id="m-shortage-note"></dd>
+            </div>
+            <div>
+              <dt data-i18n="completionShort">Finish time</dt>
+              <dd>
+                <span id="incident-time-before" class="reading-before" hidden>
+                  <span class="sr-only" data-i18n="beforeIncident">Before closure</span><span data-prev></span><span aria-hidden="true">→</span>
+                </span>
+                <span id="m-makespan">—</span>
+              </dd>
+            </div>
+            <div>
+              <dt data-i18n="distance">Distance</dt>
+              <dd>
+                <span id="incident-km-before" class="reading-before" hidden>
+                  <span class="sr-only" data-i18n="beforeIncident">Before closure</span><span data-prev></span><span aria-hidden="true">→</span>
+                </span>
+                <span id="m-km">—</span>
+              </dd>
+            </div>
+            <div><dt data-i18n="departures">Departures</dt><dd id="m-vans">—</dd><dd class="reading-note" id="m-vans-note"></dd></div>
+            <div><dt data-i18n="expectedGain">Expected gain</dt><dd id="m-profit">—</dd><dd class="reading-note" id="m-profit-note"></dd></div>
+          </dl>
+          <div class="coverage-reading" id="coverage-reading" hidden>
+            <div class="coverage-caption"><span data-i18n="coveredShort">Demand covered</span><strong id="coverage-reading-value"></strong></div>
+            <progress id="coverage-progress" aria-label="Additional demand covered" data-i18n-label="coveredShort" max="1" value="0"></progress>
+          </div>
+          <p class="fineprint incident-loss" id="balanced-closure-warning" role="status" hidden></p>
         </div>
-        <dl class="metrics surface" id="metrics">
-          <div><dt data-i18n="unmetDemand">Unmet demand</dt><dd id="m-shortage">—</dd><dd class="metric-note" id="m-shortage-note"></dd></div>
-          <div><dt data-i18n="distance">Distance</dt><dd id="m-km">—</dd><dd class="metric-note" data-i18n="allVans">Across dispatched vans</dd></div>
-          <div><dt data-i18n="makespan">Completion time</dt><dd id="m-makespan">—</dd><dd class="metric-note" data-i18n="lastVan">Until the last van returns</dd></div>
-          <div><dt data-i18n="departures">Departures</dt><dd id="m-vans">—</dd><dd class="metric-note" id="m-vans-note"></dd></div>
-          <div><dt data-i18n="expectedGain">Expected gain</dt><dd id="m-profit">—</dd><dd class="metric-note" id="m-profit-note"></dd></div>
-        </dl>
         <div class="details">
-          <section class="comparison surface" aria-labelledby="comparison-heading">
+          <section class="comparison" aria-labelledby="comparison-heading">
             <h3 id="comparison-heading" data-i18n="compare">Compare objectives</h3>
             <div class="table-scroll" tabindex="0" role="region" aria-labelledby="comparison-heading">
-              <table><thead><tr><th scope="col" data-i18n="plan">Plan</th><th scope="col" data-i18n="unmetShort">Unmet</th><th scope="col" data-i18n="kmUnit">km</th><th scope="col" data-i18n="transportShort">Cost</th><th scope="col" data-i18n="gainShort">Gain</th></tr></thead><tbody id="comparison"></tbody></table>
+              <table class="plan-table"><thead><tr><th scope="col" data-i18n="plan">Plan</th><th scope="col" data-i18n="unmetShort">Unmet</th><th scope="col" data-i18n="kmUnit">km</th><th scope="col" data-i18n="transportShort">Cost</th><th scope="col" data-i18n="gainShort">Gain</th></tr></thead><tbody id="comparison"></tbody></table>
             </div>
             <p class="fineprint" data-i18n="gainHint">Additional trip margin minus transport costs.</p>
           </section>
         </div>
-        <details class="lower surface" id="districts">
-          <summary data-i18n="districtInventory">District inventory</summary>
+        <details class="lower" id="districts">
+          <summary class="district-summary">
+            <span data-i18n="districtInventory">District inventory</span>
+            <span id="district-count" class="district-count" hidden></span>
+            <span class="disclosure-icon" aria-hidden="true"></span>
+          </summary>
           <div class="table-scroll" tabindex="0" role="region" data-i18n-label="districtInventory" aria-label="District inventory">
             <table><thead><tr><th scope="col" data-i18n="district">District</th><th scope="col" data-i18n="before">Before</th><th scope="col" data-i18n="after">After</th><th scope="col" data-i18n="demand">Demand</th><th scope="col" data-i18n="unmetShort">Unmet</th><th scope="col" data-i18n="depletedCompare">Depleted before / after</th></tr></thead><tbody id="district-rows"></tbody></table>
           </div>
@@ -194,12 +258,12 @@
       </section>
     </div>
     <div id="method-view" class="method-view" hidden>
+      <div id="method-content">
       <div class="page-heading">
-        <h1 id="method-title" tabindex="-1" data-i18n="navMethod">Method &amp; benchmark</h1>
-        <a class="button outline" href="#benchmark-v2" data-i18n="externalBenchmark">Benchmark v2</a>
+        <h1 id="method-title" tabindex="-1" data-i18n="navMethod">Method</h1>
       </div>
       <section class="surface method-panel" aria-labelledby="method-summary-title">
-        <h2 id="method-summary-title" data-i18n="methodSummary">How planning works</h2>
+        <h2 id="method-summary-title" data-i18n="methodSummary">Data and algorithms</h2>
         <div class="method-text">
           <p data-i18n="methodData"></p><p data-i18n="methodAlgorithms"></p><p data-i18n="methodNight"></p>
           <h3 data-i18n="benchTitle">Benchmark</h3>
@@ -210,15 +274,20 @@
           <p><a href="/api/benchmark" class="button outline" download="kerbside-benchmark.json" data-i18n="exportBenchmark">Download benchmark JSON</a></p>
         </div>
       </section>
-      <section class="external-tool" aria-labelledby="benchmark-v2-title">
+      </div>
+      <section class="external-tool" id="external-tool" hidden aria-labelledby="benchmark-v2-title">
         <div class="external-heading">
-          <h2 id="benchmark-v2-title" tabindex="-1" data-i18n="externalBenchmark">Benchmark v2</h2>
+          <h1 id="benchmark-v2-title" tabindex="-1" data-i18n="externalBenchmark">Benchmark v2</h1>
           <p data-i18n="externalIntro">Upload a scenario from benchmarks_v2 to calculate routes for its road network.</p>
         </div>
         <form class="surface benchmark-form" id="benchmark-form">
           <div class="benchmark-fields">
             <label class="field"><span data-i18n="externalInput">Scenario file</span>
-              <input id="benchmark-file" type="file" accept=".json,application/json" aria-describedby="file-hint" required>
+              <span class="file-control benchmark-upload">
+                <span class="ico ico-upload" aria-hidden="true"></span>
+                <span id="benchmark-filename" aria-hidden="true"></span>
+                <input id="benchmark-file" type="file" accept=".json,application/json" aria-describedby="file-hint" required>
+              </span>
             </label>
             <label class="field"><span data-i18n="planner">Planner</span>
               <select id="benchmark-algorithm"><option value="aco">Ant System</option><option value="greedy" data-i18n="greedy">Greedy</option></select>
@@ -232,7 +301,7 @@
         </form>
         <section class="surface benchmark-result" id="external-result" aria-labelledby="result-title" hidden>
           <header class="section-head">
-            <div><h3 id="result-title" data-i18n="externalResult">Plan preview</h3><p id="external-case"></p></div>
+            <div><h2 id="result-title" data-i18n="externalResult">Plan preview</h2><p id="external-case"></p></div>
             <button class="button outline" id="benchmark-download" type="button"><span class="ico ico-download" aria-hidden="true"></span><span data-i18n="externalDownload">Download solution JSON</span></button>
           </header>
           <dl class="metrics benchmark-metrics">
@@ -251,18 +320,24 @@
   <footer class="shell footer"><span>Kerbside</span><span data-i18n="footer">Introduction to AI · Fleet planning</span></footer>
   <dialog id="district-dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><div><h2 id="dialog-title" data-i18n="editInventory">Edit districts</h2><p id="editor-period"></p></div>
-      <button type="button" class="button outline icon-only" id="close-editor" data-i18n-label="close" aria-label="Close"><span class="ico ico-close" aria-hidden="true"></span></button>
+      <button type="button" class="button quiet icon-only" id="close-editor" data-i18n-label="close" aria-label="Close"><span class="ico ico-close" aria-hidden="true"></span></button>
     </div>
     <div class="dialog-body">
+      <div class="inventory-import">
       <div class="inventory-tools">
-        <label class="button outline file-control"><span class="ico ico-upload" aria-hidden="true"></span><span data-i18n="importCsv">Import CSV</span><input id="inventory-file" type="file" accept=".csv,text/csv"></label>
-        <a class="button outline" id="inventory-template" href="/api/inventory/template" download><span class="ico ico-download" aria-hidden="true"></span><span data-i18n="template">CSV template</span></a>
+        <label class="button inventory-upload file-control"><span class="ico ico-upload" aria-hidden="true"></span><span data-i18n="importCsv">Import CSV</span><input id="inventory-file" type="file" accept=".csv,text/csv"></label>
+        <a class="button quiet" id="inventory-template" href="/api/inventory/template" download><span class="ico ico-download" aria-hidden="true"></span><span data-i18n="template">CSV template</span></a>
         <button type="button" class="button quiet" id="restore-inventory" data-i18n="restoreSample">Use sample data</button>
       </div>
       <p class="fineprint" data-i18n="inventoryHint"></p>
+      </div>
       <p class="source-label" id="inventory-source"></p>
       <div class="table-scroll" tabindex="0" role="region" data-i18n-label="districtInventory" aria-label="District inventory">
-        <table class="edit-table"><thead><tr><th scope="col" data-i18n="include">Use</th><th scope="col" data-i18n="district">District</th><th scope="col" data-i18n="ready">Ready</th><th scope="col" data-i18n="demand">Demand</th><th scope="col" data-i18n="depleted">Depleted</th></tr></thead><tbody id="editor-rows"></tbody></table>
+        <table class="edit-table">
+          <colgroup><col class="editor-use"><col><col class="editor-value" span="3"></colgroup>
+          <thead><tr><th scope="col" data-i18n="include">Use</th><th scope="col" data-i18n="district">District</th><th scope="col" data-i18n="ready">Ready</th><th scope="col" data-i18n="demand">Demand</th><th scope="col" data-i18n-label="depleted" aria-label="Depleted"><span class="editor-full" data-i18n="depleted">Depleted</span><span class="editor-short" data-i18n="editorDepletedShort" aria-hidden="true">Empty</span></th></tr></thead>
+          <tbody id="editor-rows"></tbody>
+        </table>
       </div>
       <p id="upload-status" class="status" role="status" aria-live="polite"></p>
     </div>

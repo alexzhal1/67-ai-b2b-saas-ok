@@ -1,6 +1,7 @@
 "use strict";
 
 const playbackTickMs = 16;
+const playbackClock = (seconds) => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 
 class IncidentSimulator {
   constructor({translate, district, formatMinutes, paint, changed}) {
@@ -13,8 +14,16 @@ class IncidentSimulator {
     this.play = document.getElementById("play-sim");
     this.reset = document.getElementById("reset-sim");
     this.road = document.getElementById("road-select");
+    this.roadDuration = document.getElementById("road-duration");
+    this.closureState = document.getElementById("closure-state");
+    this.closureMinutes = document.getElementById("closure-minutes");
+    this.closureSeconds = document.getElementById("closure-seconds");
+    this.timeError = document.getElementById("closure-time-error");
+    this.useTime = document.getElementById("use-sim-time");
     this.close = document.getElementById("close-road");
+    this.remove = document.getElementById("reset-closure");
     this.status = document.getElementById("sim-status");
+    this.playbackStatus = document.getElementById("playback-status");
     this.clock = document.getElementById("sim-elapsed");
     this.seconds = 0;
     this.slider.addEventListener("input", () => {
@@ -24,11 +33,36 @@ class IncidentSimulator {
     });
     this.play.addEventListener("click", () => this.timer ? this.pause() : this.start());
     this.reset.addEventListener("click", () => {
-      this.clear();
-      this.changed();
+      this.pause();
+      this.seek(0);
     });
-    this.close.addEventListener("click", () => this.applyClosure());
-    this.road.addEventListener("change", () => { this.manualRoad = true; });
+    document.getElementById("closure-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.applyClosure();
+    });
+    this.remove.addEventListener("click", () => {
+      this.pause();
+      this.incident = undefined;
+      this.seconds = Math.min(this.seconds, this.duration);
+      this.changed();
+      this.road.focus();
+    });
+    this.road.addEventListener("change", () => {
+      this.error = false;
+      this.showRoadDuration();
+      this.updateControls();
+    });
+    for (const input of [this.closureMinutes, this.closureSeconds]) {
+      input.addEventListener("input", () => {
+        this.error = false;
+        this.updateControls();
+      });
+    }
+    this.useTime.addEventListener("click", () => {
+      this.setClosureTime(this.seconds);
+      this.error = false;
+      this.updateControls();
+    });
   }
 
   configure(data, period, baseline, input, objective) {
@@ -39,7 +73,7 @@ class IncidentSimulator {
     this.input = input;
     this.objective = objective;
     this.updateRoads();
-    this.suggestRoad();
+    this.showRoadDuration();
     this.updateControls();
   }
 
@@ -51,15 +85,35 @@ class IncidentSimulator {
     return Math.max(0, ...(this.plan?.routes.map((route) => route.seconds) || []));
   }
 
+  get closureTime() {
+    const minute = this.closureMinutes.valueAsNumber;
+    const second = this.closureSeconds.valueAsNumber;
+    return this.closureMinutes.validity.valid && this.closureSeconds.validity.valid
+      && Number.isInteger(minute) && Number.isInteger(second) ? minute * 60 + second : NaN;
+  }
+
+  setClosureTime(seconds) {
+    this.closureMinutes.valueAsNumber = Math.floor(seconds / 60);
+    this.closureSeconds.valueAsNumber = seconds % 60;
+  }
+
   updateRoads() {
     const current = this.road.value;
     const options = (this.data?.roads || []).map((road) => {
       const [from, to] = this.data.edges[road.id];
       const label = this.district(from) + " — " + this.district(to);
-      return new Option(label + " · " + this.minutes(road.seconds[this.period] / 60), String(road.id));
+      const option = new Option(label, String(road.id));
+      option.dataset.duration = this.minutes(road.seconds[this.period] / 60);
+      return option;
     });
-    this.road.replaceChildren(...options);
-    if (current !== "") this.road.value = current;
+    const placeholder = new Option(this.t("roadPlaceholder"), "");
+    placeholder.disabled = true;
+    this.road.replaceChildren(placeholder, ...options);
+    this.road.value = options.some((option) => option.value === current) ? current : "";
+  }
+
+  showRoadDuration() {
+    this.roadDuration.textContent = this.road.selectedOptions[0]?.dataset.duration || "";
   }
 
   clear() {
@@ -68,33 +122,15 @@ class IncidentSimulator {
     this.controller = undefined;
     this.incident = undefined;
     this.error = false;
-    this.manualRoad = false;
     this.seconds = 0;
-  }
-
-  suggestRoad() {
-    if (this.manualRoad || this.incident || !this.baseline) return;
-    for (const route of this.baseline.routes) {
-      for (const stop of route.stops) {
-        let departure = stop.arrivalSeconds - stop.driveSeconds;
-        for (const [index, duration] of stop.edgeSeconds.entries()) {
-          if (departure >= this.seconds) {
-            const a = stop.path[index], b = stop.path[index + 1];
-            const road = this.data.edges.findIndex(([from, to]) => (from === a && to === b) || (from === b && to === a));
-            if (this.road.value !== String(road)) this.road.value = String(road);
-            return;
-          }
-          departure += duration;
-        }
-      }
-    }
+    this.road.value = "";
+    this.setClosureTime(0);
   }
 
   seek(value) {
     const previous = this.seconds;
     const duration = this.duration;
     this.seconds = Math.min(value, duration);
-    this.suggestRoad();
     if (!previous || !this.seconds || previous === duration || this.seconds === duration) this.updateControls();
     else this.updatePosition(duration);
     this.paint();
@@ -129,13 +165,28 @@ class IncidentSimulator {
     this.updatePosition(duration);
     this.slider.disabled = busy || !duration;
     this.play.disabled = busy || !duration;
-    this.reset.disabled = busy || (!this.seconds && !this.incident);
-    this.close.disabled = busy || !duration || Boolean(this.incident) || this.seconds >= duration;
-    this.road.disabled = busy || !duration || Boolean(this.incident);
+    this.reset.disabled = busy || !this.seconds;
+    this.playbackStatus.hidden = Boolean(duration);
+    this.playbackStatus.textContent = duration ? "" : this.t("simIdle");
+    this.updateClosureControls(busy, duration);
+  }
+
+  updateClosureControls(busy, duration) {
+    const locked = busy || !duration || Boolean(this.incident);
+    this.road.disabled = this.closureMinutes.disabled = this.closureSeconds.disabled = this.useTime.disabled = locked;
+    const time = this.closureTime;
+    const invalidTime = !locked && !(time >= 0 && time < duration);
+    this.timeError.hidden = !invalidTime;
+    this.timeError.textContent = invalidTime ? this.t("closureTimeInvalid", {end: playbackClock(duration - 1)}) : "";
+    this.close.disabled = locked || invalidTime || this.road.value === "";
+    this.close.hidden = Boolean(this.incident);
+    this.remove.disabled = busy;
+    this.remove.hidden = !this.incident;
+    this.closureState.toggleAttribute("data-closure-set", Boolean(this.incident));
+    this.closureState.textContent = this.incident ? this.t("closureSet", {time: playbackClock(this.incident.eventSecond)}) : this.t("closureOff");
     this.status.dataset.state = this.error ? "error" : "";
     if (busy) this.status.textContent = this.t("simPending");
     else if (this.error) this.status.textContent = this.t("simRetry");
-    else if (!duration) this.status.textContent = this.t("simIdle");
     else if (this.incident) {
       const result = this.incident;
       this.status.textContent = this.t("simApplied", {
@@ -143,18 +194,21 @@ class IncidentSimulator {
         time: this.minutes(this.baseline.makespanMinutes), after: this.minutes(result.plan.makespanMinutes),
       });
     } else this.status.textContent = "";
+    this.status.hidden = !this.status.textContent;
   }
 
   updatePosition(duration) {
     if (this.slider.valueAsNumber !== this.seconds) this.slider.valueAsNumber = this.seconds;
     this.slider.style.setProperty("--progress", (duration ? this.seconds / duration * 100 : 0) + "%");
-    const clock = Math.floor(this.seconds / 60) + ":" + String(this.seconds % 60).padStart(2, "0");
+    const clock = playbackClock(this.seconds);
     this.clock.textContent = clock;
     this.slider.setAttribute("aria-valuetext", clock);
   }
 
   async applyClosure() {
     if (this.close.disabled) return;
+    const eventSecond = this.closureTime;
+    const blockedRoad = Number(this.road.value);
     this.pause();
     this.error = false;
     const controller = new AbortController();
@@ -164,12 +218,13 @@ class IncidentSimulator {
       const response = await fetch("/api/simulation/closure", {
         method: "POST", signal: controller.signal, headers: {"Content-Type": "application/json"},
         body: JSON.stringify({...this.input, objective: this.objective,
-          eventSecond: this.seconds, blockedRoad: Number(this.road.value)}),
+          eventSecond, blockedRoad}),
       });
       if (!response.ok) throw new Error("Simulation request failed");
       const incident = await response.json();
       if (this.controller !== controller) return;
       this.incident = incident;
+      this.seconds = eventSecond;
       const after = document.querySelector('input[name="map"][value="after"]');
       after.checked = true;
       this.changed();

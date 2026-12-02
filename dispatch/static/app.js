@@ -28,9 +28,9 @@ const query = new URLSearchParams(location.search);
 const urlLocale = query.get("lang");
 const urlWindow = query.get("period");
 const state = {
-  theme: saved.theme === "light" ? "light" : "dark",
+  theme: saved.theme === "dark" ? "dark" : "light",
   locale: ["en", "ru"].includes(urlLocale) ? urlLocale
-    : ["en", "ru"].includes(saved.locale) ? saved.locale : "en",
+    : ["en", "ru"].includes(saved.locale) ? saved.locale : (navigator.language.startsWith("ru") ? "ru" : "en"),
   scenarioId: windows.includes(urlWindow) ? urlWindow : windows.includes(saved.scenarioId) ? saved.scenarioId : "morning",
   algorithm: saved.algorithm === "greedy" ? "greedy" : "aco",
   objective: planningObjectives.includes(saved.objective) ? saved.objective : "coverage",
@@ -43,7 +43,7 @@ let revision = 0;
 let appliedRevision = 0;
 let fleetEdited = false;
 let fileRevision = 0;
-let planStatus, uploadStatus, pageAnimation;
+let planStatus, uploadStatus;
 
 const t = (key, values) => translate(state.locale, key, values);
 const num = (value, digit = 0) => formats[digit].format(value);
@@ -83,7 +83,7 @@ function applyTheme() {
   const light = state.theme === "light";
   document.documentElement.dataset.theme = state.theme;
   renderThemeButton();
-  document.querySelector('meta[name="theme-color"]').content = light ? "#edf3f7" : "#0b141f";
+  document.querySelector('meta[name="theme-color"]').content = light ? "#f4f3ef" : "#171719";
   map.readPalette();
 }
 
@@ -430,31 +430,57 @@ function itinerary(route) {
   heading.addEventListener("click", () => {
     if (!details.open) selectRoute(route.vehicle);
   });
-  const dot = element("span", undefined, "vehicle-dot");
-  dot.style.setProperty("--route", "var(--route-" + route.vehicle + ")");
-  const label = element("span", t("van", {n: route.vehicle}));
-  const summary = t("routeInfo", {km: km(route.km), time: mins(route.minutes), n: num(route.capacity)});
-  heading.append(dot, label, element("small", summary, "route-info"));
-  const list = element("ol", undefined, "stops");
+  heading.className = "van-heading";
+  const number = element("span", String(route.vehicle).padStart(2, "0"), "van-number");
+  number.style.setProperty("--van-color", "var(--route-" + route.vehicle + ")");
+  number.setAttribute("aria-hidden", "true");
+  const label = element("strong", t("van", {n: route.vehicle}), "van-name");
+  const readings = element("span", undefined, "van-readings");
+  for (const [key, value] of [
+    ["distance", km(route.km)], ["completionShort", mins(route.minutes)], ["capacityShort", num(route.capacity)],
+  ]) {
+    const reading = element("span", undefined, "van-reading");
+    reading.append(element("strong", value), element("small", t(key)));
+    readings.append(reading);
+  }
+  heading.append(number, label, readings, element("span", undefined, "disclosure-icon"));
+  const list = element("ol", undefined, "stops route-steps");
   for (const stop of route.stops) {
     const place = districtName(stop.node);
     const travelOnly = ["return", "waypoint", "hold"].includes(stop.kind);
     const action = travelOnly ? t(stop.kind) : t(stop.kind) + " " + num(stop.amount);
-    const item = element("li", stop.kind === "return" ? action : place + " · " + action);
+    const item = element("li", undefined, "stop-row");
+    item.dataset.second = stop.seconds;
+    const title = element("div", undefined, "stop-title");
+    title.append(element("strong", place), element("span", action, "stop-action"));
     const load = stop.kind === "return" ? t("stopUnload", {n: num(stop.amount)})
       : t("stopLoad", {ready: num(stop.ready), dead: num(stop.depleted)});
-    item.append(element("small", "+" + mins(stop.minute) + " · " + load));
-    if (stop.driveSeconds) item.append(element("small", mins(stop.driveSeconds / 60) + " · " + stop.path.map(districtName).join(" → ")));
+    item.append(title, element("small", load, "stop-load"));
+    if (stop.driveSeconds) {
+      const path = stop.path.map(districtName).join(" → ");
+      item.append(element("small", mins(stop.driveSeconds / 60) + " · " + path, "stop-path"));
+    }
+    item.append(element("span", "+" + mins(stop.minute), "stop-time"));
     list.append(item);
   }
   details.append(heading, list);
+  details.addEventListener("toggle", () => {
+    if (details.open) updateStopPosition(list, simulator.seconds);
+  });
   return details;
 }
 
-function renderOverview(active, objective) {
+function updateStopPosition(list, second) {
+  const next = second > 0 ? Array.from(list.children).find((stop) => Number(stop.dataset.second) > second) : undefined;
+  const marked = list.querySelector('[aria-current="step"]');
+  if (next === marked) return;
+  marked?.removeAttribute("aria-current");
+  next?.setAttribute("aria-current", "step");
+}
+
+function renderIncident(active, objective) {
   const incident = simulator.incident;
   byId("incident-banner").hidden = !incident;
-  byId("incident-head").hidden = !incident;
   byId("incident-road").textContent = incident
     ? data.edges[incident.blockedRoad].map(districtName).join(" — ") : "";
   const warning = byId("balanced-closure-warning");
@@ -466,8 +492,7 @@ function renderOverview(active, objective) {
   ]) {
     const previous = byId("incident-" + id + "-before");
     previous.hidden = !incident;
-    previous.textContent = incident ? format(simulator.baseline[value]) : "";
-    byId("incident-" + id).textContent = active ? format(active[value]) : "—";
+    previous.querySelector("[data-prev]").textContent = incident ? format(simulator.baseline[value]) : "";
   }
 }
 
@@ -476,7 +501,7 @@ function render() {
   simulator.configure(data, scenario?.id, plans?.[objective], appliedInput, objective);
   const active = activePlan();
   byId("objective-hint").textContent = t(objective + "Hint");
-  renderOverview(active, objective);
+  renderIncident(active, objective);
   const comparison = byId("comparison");
   const routes = byId("itineraries");
   byId("m-shortage").textContent = active ? num(active.unmetAfter) : "—";
@@ -488,16 +513,39 @@ function render() {
   gain.classList.toggle("positive", active?.net > 0);
   gain.classList.toggle("negative", active?.net < 0);
   byId("m-shortage-note").textContent = active ? t("beforeCount", {n: num(active.unmetBefore)}) : "";
+  byId("m-shortage-note").hidden = !active || Boolean(simulator.incident);
+  const originalDemand = active?.unmetBefore ?? 0;
+  const covered = Math.max(0, originalDemand - (active?.unmetAfter ?? 0));
+  byId("coverage-reading").hidden = originalDemand === 0;
+  byId("coverage-reading-value").textContent = originalDemand ? num(covered) + " / " + num(originalDemand) : "";
+  const coverageProgress = byId("coverage-progress");
+  coverageProgress.max = originalDemand || 1;
+  coverageProgress.value = covered;
   byId("m-vans-note").textContent = scenario?.hasCharging && active ? t("chargingCount", {n: num(active.collected)}) : t("baseCount");
   byId("m-profit-note").textContent = active ? t("gainBreakdown", {margin: money(active.incrementalMargin), cost: money(active.cost)}) : "";
   comparison.replaceChildren();
   if (active) {
+    const bestGain = Math.max(0, ...planningObjectives.map((key) => (key === objective ? active : plans[key]).net));
     for (const key of planningObjectives) {
       const plan = key === objective ? active : plans[key];
-      comparison.append(tableRow(t(key), [num(plan.unmetAfter), num(plan.km, 1), money(plan.cost), money(plan.net)], objective === key));
+      const row = tableRow(t(key), [num(plan.unmetAfter), num(plan.km, 1), money(plan.cost), money(plan.net)], objective === key);
+      const deficit = row.children[1];
+      deficit.classList.toggle("has-deficit", plan.unmetAfter > 0);
+      const gainCell = row.lastElementChild;
+      if (plan.net < 0) gainCell.classList.add("negative");
+      if (plan.net > 0 && plan.net === bestGain) {
+        const gain = element("span", money(plan.net), "best-gain");
+        gain.append(element("span", t("highestGain"), "sr-only"));
+        gainCell.replaceChildren(gain);
+      }
+      comparison.append(row);
     }
-    comparison.append(tableRow(t("idleFleet"), [num(active.unmetBefore), "0", money(0), money(0)]));
+    const baseline = tableRow(t("idleFleet"), [num(active.unmetBefore), "0", money(0), money(0)]);
+    baseline.className = "comparison-baseline";
+    comparison.append(baseline);
   }
+  byId("district-count").textContent = active ? num(active.zones.length) : "";
+  byId("district-count").hidden = !active;
   byId("district-rows").replaceChildren(...(active?.zones || []).map((zone) =>
     tableRow(districtName(zone.node), [num(zone.before), num(zone.after), num(zone.demand),
       num(Math.max(0, zone.demand - zone.after)), num(zone.depletedBefore) + " / " + num(zone.depletedAfter)])));
@@ -505,7 +553,9 @@ function render() {
   routes.replaceChildren();
   if (active?.routes.length) {
     routes.append(...active.routes.map(itinerary));
-    (routes.querySelector(`[data-vehicle="${selectedVan}"]`) || routes.firstElementChild).open = true;
+    const focused = routes.querySelector(`[data-vehicle="${selectedVan}"]`);
+    if (focused) focused.open = true;
+    else if (matchMedia("(min-width: 881px)").matches) routes.firstElementChild.open = true;
   } else {
     let key = "noDepartures";
     if (!active) key = "noItinerary";
@@ -572,10 +622,13 @@ function draw() {
   const showIncident = !before && incident && simulator.seconds >= incident.eventSecond;
   byId("closure-key").hidden = !showIncident;
   const visiblePlan = incident && !showIncident ? simulator.baseline : active;
-  byId("vehicle-load-key").hidden = before || !visiblePlan?.routes.length;
+  byId("vehicle-load-key").hidden = before || simulator.seconds <= 0 || !visiblePlan?.routes.length;
   const hasDetour = map.paint(data, visiblePlan, {before, selectedVan, locale: state.locale, second: simulator.seconds,
     incident: showIncident ? incident : undefined, baseline: simulator.baseline});
   byId("detour-key").hidden = !hasDetour;
+  for (const list of document.querySelectorAll("#itineraries details[open] .route-steps")) {
+    updateStopPosition(list, simulator.seconds);
+  }
 }
 
 function exportRoutes() {
@@ -676,30 +729,21 @@ function showPage(moveFocus = false) {
   const page = currentPage();
   const dispatch = page === "dispatch";
   const main = byId("main");
-  const previous = main.dataset.page;
   main.dataset.page = page;
   byId("dispatch-view").hidden = !dispatch;
   byId("method-view").hidden = dispatch;
+  byId("method-content").hidden = page !== "method";
+  byId("external-tool").hidden = page !== "benchmark";
+  const currentHash = page === "benchmark" ? "#benchmark-v2" : page === "method" ? "#method" : "#dispatch";
   for (const link of document.querySelectorAll(".main-nav a")) {
-    if ((link.hash === "#dispatch") === dispatch) link.setAttribute("aria-current", "page");
+    if (link.hash === currentHash) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (!dispatch && simulator.timer) simulator.pause();
   updatePageTitle();
   const heading = byId(dispatch ? "dispatch-title" : page === "benchmark" ? "benchmark-v2-title" : "method-title");
   if (moveFocus) heading.focus({preventScroll: true});
-  if (page === "benchmark") heading.scrollIntoView();
-  else if (moveFocus) window.scrollTo(0, 0);
-  if (previous && (previous === "dispatch") !== dispatch) {
-    pageAnimation?.cancel();
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const view = byId(dispatch ? "dispatch-view" : "method-view");
-      pageAnimation = view.animate([
-        {opacity: 0.62, transform: "translateY(7px)"},
-        {opacity: 1, transform: "translateY(0)"},
-      ], {duration: 210, easing: "ease-out"});
-    }
-  }
+  if (moveFocus) window.scrollTo(0, 0);
 }
 
 function syncPage() {
@@ -761,6 +805,7 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 async function start() {
+  if (matchMedia("(max-width: 880px)").matches) byId("controls-panel").open = false;
   applyTheme();
   showPage();
   translatePage();
