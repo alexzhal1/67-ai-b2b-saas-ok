@@ -4,6 +4,7 @@ const byId = (id) => document.getElementById(id);
 const form = byId("settings");
 const editor = byId("district-dialog");
 const map = new DispatchMap(byId("city-map"));
+const planningObjectives = ["coverage", "balanced", "profit"];
 const windows = ["morning", "daytime", "evening", "night"];
 const storageKey = "kerbside-v3";
 const tariffFields = ["departure", "perKm", "margin"];
@@ -32,7 +33,7 @@ const state = {
     : ["en", "ru"].includes(saved.locale) ? saved.locale : "en",
   scenarioId: windows.includes(urlWindow) ? urlWindow : windows.includes(saved.scenarioId) ? saved.scenarioId : "morning",
   algorithm: saved.algorithm === "greedy" ? "greedy" : "aco",
-  objective: saved.objective === "profit" ? "profit" : "coverage",
+  objective: planningObjectives.includes(saved.objective) ? saved.objective : "coverage",
   tariff: saved.tariff || {},
   fleets: saved.fleets || {},
   inventories: saved.inventories || {},
@@ -450,12 +451,16 @@ function itinerary(route) {
   return details;
 }
 
-function renderOverview(active) {
+function renderOverview(active, objective) {
   const incident = simulator.incident;
   byId("incident-banner").hidden = !incident;
   byId("incident-head").hidden = !incident;
   byId("incident-road").textContent = incident
     ? data.edges[incident.blockedRoad].map(districtName).join(" — ") : "";
+  const warning = byId("balanced-closure-warning");
+  const loss = incident && objective === "balanced" && active.net < 0;
+  warning.hidden = !loss;
+  warning.textContent = loss ? t("balancedClosureLoss", {loss: num(-active.net, 2) + " ₽"}) : "";
   for (const [id, value, format] of [
     ["km", "km", km], ["time", "makespanMinutes", mins], ["unmet", "unmetAfter", num],
   ]) {
@@ -470,7 +475,8 @@ function render() {
   const objective = currentObjective();
   simulator.configure(data, scenario?.id, plans?.[objective], appliedInput, objective);
   const active = activePlan();
-  renderOverview(active);
+  byId("objective-hint").textContent = t(objective + "Hint");
+  renderOverview(active, objective);
   const comparison = byId("comparison");
   const routes = byId("itineraries");
   byId("m-shortage").textContent = active ? num(active.unmetAfter) : "—";
@@ -486,7 +492,7 @@ function render() {
   byId("m-profit-note").textContent = active ? t("gainBreakdown", {margin: money(active.incrementalMargin), cost: money(active.cost)}) : "";
   comparison.replaceChildren();
   if (active) {
-    for (const key of ["coverage", "profit"]) {
+    for (const key of planningObjectives) {
       const plan = key === objective ? active : plans[key];
       comparison.append(tableRow(t(key), [num(plan.unmetAfter), num(plan.km, 1), money(plan.cost), money(plan.net)], objective === key));
     }
@@ -501,7 +507,10 @@ function render() {
     routes.append(...active.routes.map(itinerary));
     (routes.querySelector(`[data-vehicle="${selectedVan}"]`) || routes.firstElementChild).open = true;
   } else {
-    const key = !active ? "noItinerary" : objective === "profit" ? "keepVans" : "noDepartures";
+    let key = "noDepartures";
+    if (!active) key = "noItinerary";
+    else if (objective === "profit") key = "keepVans";
+    else if (objective === "balanced" && active.unmetAfter > 0) key = "balancedIdle";
     routes.append(element("p", t(key), "empty"));
   }
   updateRouteSelection();

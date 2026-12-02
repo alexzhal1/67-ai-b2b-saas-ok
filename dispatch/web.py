@@ -38,7 +38,7 @@ class Request(BaseModel):
 
 
 class SimulationRequest(Request):
-    objective: Literal["coverage", "profit"] = "coverage"
+    objective: Literal["coverage", "balanced", "profit"] = "coverage"
     eventSecond: int = Field(ge=0, le=180 * 60)
     blockedRoad: int = Field(ge=0, lt=len(EDGES))
 

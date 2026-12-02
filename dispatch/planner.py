@@ -87,7 +87,10 @@ class Planner:
         meters, gained, _, net = self.totals(state)
         if self.objective == "profit":
             return net, -len(state.routes), gained, -meters, state.collected
-        return gained, state.collected, -meters, -max((route.seconds for route in state.routes), default=0)
+        last_return = max((route.seconds for route in state.routes), default=0)
+        if self.objective == "balanced":
+            return net >= 0, gained, net, state.collected, -meters, -last_return
+        return gained, state.collected, -meters, -last_return
 
     def finish(self, state):
         if state.vehicle == len(self.scenario.capacities):
@@ -291,7 +294,7 @@ def build_candidates(scenario, algorithm, seed):
 def compare_objectives(scenario, tariff, algorithm, seed=42):
     started = perf_counter()
     candidates = build_candidates(scenario, algorithm, seed)
-    planners = [Planner(scenario, tariff, objective) for objective in ("coverage", "profit")]
+    planners = [Planner(scenario, tariff, objective) for objective in ("coverage", "balanced", "profit")]
     selected = [(planner, max(candidates, key=planner.score)) for planner in planners]
     elapsed = perf_counter() - started
     return {

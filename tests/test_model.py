@@ -46,6 +46,26 @@ class PlanTests(TestCase):
         self.assertEqual([result["departures"] for result in outcomes], [2, 1, 0])
         self.assertEqual(outcomes[-1]["net"], 0)
 
+    def test_balanced_trades_some_coverage_for_a_nonnegative_gain(self):
+        plans = compare_objectives(SCENARIOS["morning"], Tariff(per_km=200), "aco")
+        coverage, balanced, profit = (plans[key] for key in ("coverage", "balanced", "profit"))
+        self.assertLess(coverage["net"], 0)
+        self.assertGreaterEqual(balanced["net"], 0)
+        self.assertLess(coverage["unmetAfter"], balanced["unmetAfter"])
+        self.assertLess(balanced["unmetAfter"], profit["unmetAfter"])
+        self.assertLess(balanced["net"], profit["net"])
+
+    def test_balanced_accepts_break_even_and_can_keep_vans_idle(self):
+        scenario = SCENARIOS["morning"]
+        free = compare_objectives(scenario, Tariff(departure=0, per_km=0, margin=0), "aco")
+        self.assertEqual(free["balanced"]["net"], 0)
+        self.assertEqual(free["balanced"]["unmetAfter"], free["coverage"]["unmetAfter"])
+        self.assertGreater(free["balanced"]["departures"], 0)
+        expensive = compare_objectives(scenario, Tariff(per_km=500), "aco")["balanced"]
+        self.assertEqual(expensive["net"], 0)
+        self.assertEqual(expensive["unmetAfter"], expensive["unmetBefore"])
+        self.assertEqual(expensive["departures"], 0)
+
     def test_traffic_changes_travel_time_and_closed_roads_are_removed(self):
         self.assertNotEqual(road_network("morning").edge_seconds, road_network("night").edge_seconds)
         a, b = EDGES[0]

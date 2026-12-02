@@ -142,7 +142,7 @@
 .dispatch #tariff-section .input-unit input { appearance: textfield; }
 .dispatch #tariff-section .input-unit input::-webkit-inner-spin-button,
 .dispatch #tariff-section .input-unit input::-webkit-outer-spin-button { appearance: none; }
-.dispatch .objective-picker label span { padding-inline: 5px; }
+.dispatch .objective-hint { margin-top: -3px; }
 .dispatch .settings-group summary { white-space: normal; gap: 5px; }
 .dispatch .settings-group summary span + span { white-space: normal; text-align: end; }
 .dispatch .run-row .button { justify-content: center; }
@@ -194,6 +194,7 @@
 .incident-metrics tbody th { color: var(--muted); font-weight: 500; }
 .incident-metrics td { white-space: nowrap; }
 .incident-metrics tbody td:last-child { color: var(--accent); font-weight: 700; }
+.dispatch .incident-loss { color: var(--shortage); font-weight: 620; }
 .dispatch .itineraries { min-height: 112px; }
 .dispatch .itinerary summary { padding-inline: 5px; }
 .dispatch .itinerary[data-selected] summary { background: var(--accent-light); border-radius: var(--control-radius); }
