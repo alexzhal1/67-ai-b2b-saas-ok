@@ -311,6 +311,7 @@
 .external-heading p { max-width: 68ch; margin-top: 6px; color: var(--muted); font-size: 13px; }
 .dispatch .benchmark-fields input::file-selector-button:hover { background: var(--accent-light); }
 .dispatch .benchmark-result h3 { font-size: 1.12rem; }
+.benchmark-routes .last-finisher { color: var(--accent); }
 .dispatch #main, #benchmark-v2-title { scroll-margin-top: 72px; }
 .dispatch :is(#main, #dispatch-title, #method-title, #benchmark-v2-title):focus { outline: none; }
 

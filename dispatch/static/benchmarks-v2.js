@@ -25,7 +25,7 @@ function renderStatus(key) {
 function renderResult() {
   resultSection.hidden = !result;
   if (!result) return;
-  const {metrics, solution} = result;
+  const {metrics, routeSheets} = result;
   const number = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 2});
   byId("external-case").textContent = [
     selectedName, selectedMethod === "aco" ? "Ant System" : t("greedy"),
@@ -36,16 +36,23 @@ function renderResult() {
   byId("benchmark-makespan").textContent = number.format(metrics.makespan_minutes);
   const list = byId("benchmark-routes");
   const opened = [...list.children].map((route) => route.open);
-  list.replaceChildren(...solution.routes.map((route, index) => {
+  list.replaceChildren(...routeSheets.map((route, index) => {
     const details = element("details", "");
     details.className = "itinerary";
     details.open = opened[index] || false;
-    details.append(element("summary", route.truck_id));
+    const summary = element("summary", route.truckId);
+    details.append(summary);
     if (route.stops.length === 0) {
       const idle = element("p", t("externalIdle"));
       idle.className = "fineprint";
       details.append(idle);
       return details;
+    }
+    summary.append(" · " + t("externalFinishTime", {time: number.format(route.finishMinutes)}));
+    if (route.isLast) {
+      const last = element("span", t("externalLastVan"));
+      last.className = "last-finisher";
+      summary.append(" · ", last);
     }
     const stops = element("ol", "");
     stops.className = "stops";
@@ -53,7 +60,11 @@ function renderResult() {
       const operation = stop.pickup ? "externalPickup" : "externalDrop";
       const item = element("li", t(operation, {station: stop.station_id, count: stop.pickup || stop.drop}));
       const roads = stop.edge_ids.length ? stop.edge_ids.join(" → ") : t("externalNoDrive");
-      item.append(element("small", roads));
+      const timing = t("externalStopDetails", {
+        leg: number.format(stop.legMinutes), arrival: number.format(stop.arrivalMinutes),
+        load: number.format(stop.loadAfter), capacity: number.format(route.capacity),
+      });
+      item.append(element("small", timing), element("small", roads));
       stops.append(item);
     }
     details.append(stops);
@@ -90,7 +101,7 @@ byId("benchmark-form").addEventListener("submit", async (event) => {
   for (const control of [run, fileInput, algorithm]) control.disabled = true;
   renderStatus("externalPending");
   try {
-    const response = await fetch("/api/benchmarks-v2/solve?algorithm=" + selectedMethod, {
+    const response = await fetch("/api/benchmarks-v2/solve?include_route_sheets=true&algorithm=" + selectedMethod, {
       method: "POST", headers: {"Content-Type": "application/json"}, body: file,
     });
     if (response.status === 422) renderStatus("externalInvalid");
