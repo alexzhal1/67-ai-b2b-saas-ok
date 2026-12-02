@@ -35,9 +35,17 @@ function vehicleMarkerGroups(positions) {
 }
 
 class DispatchMap {
-  constructor(canvas) {
+  constructor(canvas, numberLayer) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.numbers = Array.from({length: 5}, (_, index) => {
+      const label = document.createElement("span");
+      label.className = "vehicle-number";
+      label.textContent = index + 1;
+      label.hidden = true;
+      numberLayer.append(label);
+      return label;
+    });
   }
 
   readPalette() {
@@ -46,7 +54,8 @@ class DispatchMap {
     this.palette = {
       paper: color("map-paper"), park: color("map-park"), river: color("map-river"),
       road: color("map-road"), roadShadow: color("map-road-shadow"), label: color("map-label"),
-      unmet: color("map-unmet"), markerText: color("map-marker-text"),
+      unmet: color("map-unmet"),
+      loadReady: color("load-ready"), loadDepleted: color("load-depleted"), loadEmpty: color("load-empty"),
       covered: color("cover"), depot: color("deep"), noData: color("no-data"),
       closed: color("shortage"), warning: color("warning"), focus: color("accent"),
       routes: Array.from({length: 5}, (_, index) => color("route-" + (index + 1))),
@@ -99,7 +108,8 @@ class DispatchMap {
     const {width, height} = this;
     if (!width || !height) return;
     const ctx = this.ctx;
-    const density = Math.min(2, window.devicePixelRatio);
+    const pixelRatio = window.devicePixelRatio;
+    const density = Math.min(2, pixelRatio);
     const pixelsWide = Math.round(width * density);
     const pixelsHigh = Math.round(height * density);
     if (this.canvas.width !== pixelsWide) this.canvas.width = pixelsWide;
@@ -131,7 +141,8 @@ class DispatchMap {
     const showDetour = this.routes(data.points, routes, sx, sy, selectedVan, detours);
     if (incident) this.closure(data, incident.blockedRoad, sx, sy);
     this.districts(data.points, plan?.zones || [], sx, sy, width, before, locale);
-    if (!before && second > 0) this.vehicles(data.points, routes, sx, sy, second, selectedVan);
+    const markers = !before && second > 0 ? this.vehicles(data.points, routes, sx, sy, second, selectedVan) : [];
+    this.positionNumbers(markers, offsetY, pixelRatio);
     return showDetour;
   }
 
@@ -156,8 +167,10 @@ class DispatchMap {
     const positions = [];
     for (const route of routes) {
       if (second >= route.seconds) continue;
-      const stop = route.stops.find((item) => item.seconds > second);
-      if (!stop) continue;
+      const nextStop = route.stops.findIndex((item) => item.seconds > second);
+      if (nextStop === -1) continue;
+      const stop = route.stops[nextStop];
+      const completed = route.stops[nextStop - 1];
       let position = points[stop.node];
       let edge;
       let remaining = second - (stop.arrivalSeconds - stop.driveSeconds);
@@ -175,37 +188,85 @@ class DispatchMap {
           remaining -= duration;
         }
       }
-      positions.push({vehicle: route.vehicle, x: position.x, y: position.y, edge});
+      const readyBefore = completed?.ready ?? 0;
+      const depletedBefore = completed?.depleted ?? 0;
+      // Animate the load only during service, using simulation time so scrubbing is consistent.
+      const progress = second > stop.arrivalSeconds
+        ? (second - stop.arrivalSeconds) / (stop.seconds - stop.arrivalSeconds) : 0;
+      positions.push({
+        vehicle: route.vehicle, x: position.x, y: position.y, edge, capacity: route.capacity,
+        ready: readyBefore + (stop.ready - readyBefore) * progress,
+        depleted: depletedBefore + (stop.depleted - depletedBefore) * progress,
+      });
     }
 
     const ctx = this.ctx;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "700 11px sans-serif";
+    const markers = [];
     for (const members of vehicleMarkerGroups(positions)) {
       const count = members.length;
-      const vehicles = members.map(({vehicle}) => vehicle).sort((a, b) => a - b);
-      const px = (members.reduce((sum, mark) => sum + mark.x, 0) / count) * sx;
-      const py = (members.reduce((sum, mark) => sum + mark.y, 0) / count) * sy;
-      const size = count === 1 ? 18 : count === 2 ? 30 : 36;
-      const group = count > 1;
-      const highlighted = vehicles.includes(selectedVan);
-      ctx.beginPath();
-      ctx.roundRect(px - size / 2, py - size / 2, size, size, group ? 7 : 5);
-      ctx.fillStyle = group || highlighted ? this.palette.focus : this.palette.routes[vehicles[0] - 1];
-      ctx.fill();
-      ctx.strokeStyle = this.palette.paper;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = this.palette.markerText;
-      if (vehicles.length <= 3) {
-        ctx.fillText(vehicles.join("·"), px, py);
-      } else {
-        const firstRow = Math.ceil(vehicles.length / 2);
-        ctx.fillText(vehicles.slice(0, firstRow).join("·"), px, py - 6);
-        ctx.fillText(vehicles.slice(firstRow).join("·"), px, py + 6);
+      const x = (members.reduce((sum, mark) => sum + mark.x, 0) / count) * sx;
+      const y = (members.reduce((sum, mark) => sum + mark.y, 0) / count) * sy;
+      if (count === 1) {
+        markers.push(this.vehicleLoad(members[0], x - 13, y - 13, 26, 26, selectedVan));
+        continue;
       }
+
+      const size = count === 2 ? 40 : count <= 4 ? 50 : 56;
+      const left = x - size / 2, top = y - size / 2;
+      ctx.beginPath();
+      ctx.roundRect(left, top, size, size, 7);
+      ctx.fillStyle = this.palette.paper;
+      ctx.fill();
+      ctx.strokeStyle = this.palette.focus;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const columns = count === 4 ? 2 : Math.min(count, 3);
+      const rows = Math.ceil(count / columns);
+      const inset = 3, gap = 2;
+      const width = (size - 2 * inset - (columns - 1) * gap) / columns;
+      const height = (size - 2 * inset - (rows - 1) * gap) / rows;
+      members.sort((a, b) => a.vehicle - b.vehicle).forEach((mark, index) => {
+        const col = index % columns, row = Math.floor(index / columns);
+        markers.push(this.vehicleLoad(mark, left + inset + col * (width + gap), top + inset + row * (height + gap),
+          width, height, selectedVan));
+      });
     }
+    return markers;
+  }
+
+  positionNumbers(markers, offsetY, density) {
+    const snap = (value) => Math.round(value * density) / density + "px";
+    for (const [index, label] of this.numbers.entries()) {
+      const marker = markers.find(({vehicle}) => vehicle === index + 1);
+      label.hidden = !marker;
+      if (!marker) continue;
+      label.classList.toggle("compact", marker.width < 20);
+      label.style.left = snap(marker.x);
+      label.style.top = snap(marker.y + offsetY);
+    }
+  }
+
+  vehicleLoad({vehicle, ready, depleted, capacity}, x, y, width, height, selectedVan) {
+    const ctx = this.ctx;
+    const readyHeight = height * ready / capacity;
+    const depletedHeight = height * depleted / capacity;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 4);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = this.palette.loadEmpty;
+    ctx.fillRect(x, y, width, height);
+    ctx.fillStyle = this.palette.loadReady;
+    ctx.fillRect(x, y + height - readyHeight, width, readyHeight);
+    ctx.fillStyle = this.palette.loadDepleted;
+    ctx.fillRect(x, y + height - readyHeight - depletedHeight, width, depletedHeight);
+    ctx.restore();
+
+    ctx.strokeStyle = vehicle === selectedVan ? this.palette.focus : this.palette.routes[vehicle - 1];
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    return {vehicle, x: x + width / 2, y: y + height / 2, width};
   }
 
   routes(points, routes, sx, sy, selectedVan, detours) {

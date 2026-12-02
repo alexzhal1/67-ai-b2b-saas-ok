@@ -3,7 +3,7 @@
 const byId = (id) => document.getElementById(id);
 const form = byId("settings");
 const editor = byId("district-dialog");
-const map = new DispatchMap(byId("city-map"));
+const map = new DispatchMap(byId("city-map"), byId("vehicle-numbers"));
 const planningObjectives = ["coverage", "balanced", "profit"];
 const windows = ["morning", "daytime", "evening", "night"];
 const storageKey = "kerbside-v3";
@@ -572,6 +572,7 @@ function draw() {
   const showIncident = !before && incident && simulator.seconds >= incident.eventSecond;
   byId("closure-key").hidden = !showIncident;
   const visiblePlan = incident && !showIncident ? simulator.baseline : active;
+  byId("vehicle-load-key").hidden = before || !visiblePlan?.routes.length;
   const hasDetour = map.paint(data, visiblePlan, {before, selectedVan, locale: state.locale, second: simulator.seconds,
     incident: showIncident ? incident : undefined, baseline: simulator.baseline});
   byId("detour-key").hidden = !hasDetour;

@@ -38,7 +38,11 @@
   --map-road: #43586a;
   --map-label: #e3eef6;
   --map-unmet: #a5374e;
-  --map-marker-text: #101c29;
+  --load-ready: #58cca3;
+  --load-depleted: #eeb05c;
+  --load-empty: #263b4d;
+  --vehicle-number-bg: #102031;
+  --vehicle-number-ink: #fff;
   --route-1: #7b9fdd;
   --route-2: #d49aba;
   --route-3: #6dbda2;
@@ -85,7 +89,11 @@
   --map-road: #819ba9;
   --map-label: #18394a;
   --map-unmet: #a5374e;
-  --map-marker-text: #fff;
+  --load-ready: #57c7a2;
+  --load-depleted: #eab355;
+  --load-empty: #dce8ee;
+  --vehicle-number-bg: #f7fbfd;
+  --vehicle-number-ink: #142b3d;
   --route-1: #335c9f;
   --route-2: #953d70;
   --route-3: #286d50;
@@ -151,9 +159,30 @@
 .dispatch .board-head { padding: 10px 12px; flex-wrap: wrap; }
 .dispatch .board-head p { font-size: 12px; }
 .dispatch .map-viewport { background: var(--map-paper); min-height: 310px; }
+#vehicle-numbers { position: absolute; inset: 0; pointer-events: none; }
+.vehicle-number {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+  width: 16px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--vehicle-number-bg);
+  color: var(--vehicle-number-ink);
+  font: 750 14px/1 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.vehicle-number.compact { width: 12px; height: 16px; font-size: 12px; }
 .dispatch .legend { min-height: 51px; padding: 4px 9px; gap: 1px 9px; }
 .dispatch .route-button[aria-pressed="true"] { color: var(--accent); }
 .dispatch .route-button[aria-pressed="true"]:not(:first-child) .route-line { background: var(--accent); }
+.vehicle-load-key { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.vehicle-load-key > span { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 12px; }
+.load-swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid var(--strong-edge); border-radius: 2px; }
+.load-ready { background: var(--load-ready); }
+.load-depleted { background: var(--load-depleted); }
+.load-empty { background: var(--load-empty); }
 .legend-detour { width: 15px; border-top: 2px dashed var(--warning); }
 .legend-closed { width: 15px; border-top: 2px dashed var(--shortage); }
 

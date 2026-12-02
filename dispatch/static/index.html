@@ -17,11 +17,11 @@
   <link rel="icon" href="/static/kerbside.png">
   <link rel="preload" href="/static/GolosText.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/static/styles.css?v=3.1.1">
-  <link rel="stylesheet" href="/static/dispatch.css?v=8">
-  <script defer src="/static/i18n.js?v=3.5.1"></script>
-  <script defer src="/static/map.js?v=3.4.5"></script>
+  <link rel="stylesheet" href="/static/dispatch.css?v=11">
+  <script defer src="/static/i18n.js?v=3.6.0"></script>
+  <script defer src="/static/map.js?v=3.6.2"></script>
   <script defer src="/static/simulator.js?v=3.3.0"></script>
-  <script defer src="/static/app.js?v=3.5.2"></script>
+  <script defer src="/static/app.js?v=3.6.1"></script>
   <script type="module" src="/static/benchmarks-v2.js?v=3.3.0"></script>
 </head>
 <body class="dispatch">
@@ -106,6 +106,7 @@
           </header>
           <div class="map-viewport">
             <canvas id="city-map" role="img" data-i18n-label="mapAlt" aria-label="District shortages and vehicle routes. The tables below contain the same data."></canvas>
+            <div id="vehicle-numbers" aria-hidden="true"></div>
           </div>
           <div class="legend">
             <div class="map-key">
@@ -115,6 +116,11 @@
               <span id="closure-key" hidden><i class="legend-closed"></i><span data-i18n="roadClosed">Road closed</span></span>
               <span id="detour-key" hidden><i class="legend-detour"></i><span data-i18n="detour">New road segments</span></span>
               <span id="no-data-key" hidden><i class="legend-dot no-data"></i><span data-i18n="noData">No data</span></span>
+            </div>
+            <div class="vehicle-load-key" id="vehicle-load-key" hidden>
+              <span><i class="load-swatch load-ready" aria-hidden="true"></i><span data-i18n="loadReady">Charged on board</span></span>
+              <span><i class="load-swatch load-depleted" aria-hidden="true"></i><span data-i18n="loadDepleted">Depleted on board</span></span>
+              <span><i class="load-swatch load-empty" aria-hidden="true"></i><span data-i18n="loadEmpty">Free capacity</span></span>
             </div>
             <div id="route-legend" role="group" data-i18n-label="mapRoutes" aria-label="Map routes"></div>
           </div>
