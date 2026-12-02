@@ -80,12 +80,27 @@ Central Station,0,18,3
 
 Откройте **Бенчмарк v2**, выберите JSON из папки `cases`, рассчитайте маршруты и выгрузите решение. Kerbside использует направленные дороги и время проезда из входа, собственный старт каждого фургона, срок завершения и расписание перекрытий. Погрузка и разгрузка мгновенные. Фургоны начинают и заканчивают пустыми. Каждый участок заканчивается на станции из входа и содержит `edge_ids`, в том числе пустой список для остановки в текущем узле.
 
-Из директории проекта можно сформировать решение для одного сценария, проверить его штатным оценщиком из распакованного архива и сформировать решения для всего исходного ZIP. Выбирайте новые пути для файлов и папки решений.
+### Полный прогон на любом компьютере
+
+Нужны исходники Kerbside, оригинальный `benchmarks_v2.zip` и Python 3.10 или новее. Скачайте репозиторий или распакуйте ZIP с исходниками. Положите архив бенчмарка в папку проекта, рядом с папкой `dispatch`, и выполните команду из этой папки. В Windows с установленным Python можно использовать `py -3`, в Linux и macOS обычно используется `python3`.
+
+```sh
+python -m dispatch.benchmarks_v2 ./benchmarks_v2.zip --algorithm both --evaluate --output ./kerbside-bench-run
+```
+
+Команда проверит хеши входов в манифесте, рассчитает Greedy и Ant System с `seed=42` и проверит решения штатным `benchmark.py` из архива. Оценщик сверяется с хешем проверенной версии. В новой папке будут JSON-решения и `results.csv` с полнотой, дефицитом, километрами и минутами. Неполные или отклонённые решения остаются в отчёте, а команда возвращает код 2. Для повторного прогона укажите новую папку. Docker и пакеты из `requirements.txt` для этого запуска не нужны.
+
+Если Python установлен только в Docker, запустите из той же папки следующую команду. Она работает в PowerShell, Bash и Zsh.
+
+```sh
+docker run --rm --mount "type=bind,source=${PWD},target=/work" -w /work python:3.12-slim-bookworm python -m dispatch.benchmarks_v2 ./benchmarks_v2.zip --algorithm both --evaluate --output ./kerbside-bench-run
+```
+
+Для одного сценария можно отдельно создать решение и передать его оценщику из распакованного архива.
 
 ```powershell
 python -m dispatch.benchmarks_v2 ./benchmarks_v2/cases/easy_daytime_s11.json --output ./easy.aco.json
 python ./benchmarks_v2/benchmark.py evaluate ./benchmarks_v2/cases/easy_daytime_s11.json ./easy.aco.json
-python -m dispatch.benchmarks_v2 ./benchmarks_v2.zip --algorithm aco --output ./kerbside-solutions
 ```
 
 HTTP-интерфейс принимает тело сценария как JSON в `POST /api/benchmarks-v2/solve?algorithm=aco&seed=42`. В ответе `solution` готов для оценщика, а `metrics` содержит предварительные метрики. Для жадного метода используйте `--algorithm greedy` или `algorithm=greedy`.

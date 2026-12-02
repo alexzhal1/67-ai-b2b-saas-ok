@@ -1,9 +1,19 @@
+from io import BytesIO
 import unittest
+from zipfile import ZipFile
 
-from dispatch.benchmarks_v2 import Network, Road, solve
+from dispatch.benchmarks_v2 import Network, Road, original_evaluator, solve
 
 
 class BenchmarkRoutingTests(unittest.TestCase):
+    def test_archive_evaluation_rejects_unverified_python_before_execution(self):
+        data = BytesIO()
+        with ZipFile(data, "w") as archive:
+            archive.writestr("benchmarks_v2/benchmark.py", "raise RuntimeError('executed')")
+        with ZipFile(data) as archive:
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                original_evaluator(archive, "benchmarks_v2/")
+
     def test_closure_at_entry_forces_detour_but_allows_finishing_a_leg(self):
         graph = Network([
             ("origin", Road("onward", "junction", 1, 2, 1)),

@@ -2,6 +2,7 @@
 
 import argparse
 from collections import defaultdict
+import csv
 from dataclasses import dataclass
 from hashlib import sha256
 from heapq import heappop, heappush
@@ -11,11 +12,15 @@ from pathlib import Path
 from random import Random
 import re
 from tempfile import TemporaryDirectory
+from types import ModuleType
 from zipfile import BadZipFile, ZipFile
 
 WINDOWS = dict(zip(("morning", "daytime", "evening", "night"), (180, 420, 300, 540)))
 EPS = 1e-9
 MAX_CASE_BYTES = 256 * 1024
+EVALUATOR_SHA256 = "20aafab6e95d3930856facebdc01c571ba0c60bfcc03573743e2cca2ec432e09"
+EVALUATION_METRICS = ("complete", "unmet_target", "distance_km", "makespan_minutes", "vehicle_minutes")
+RESULT_FIELDS = ("case_id", "difficulty", "period", "algorithm", "seed", "status", *EVALUATION_METRICS, "error")
 
 
 @dataclass(frozen=True)
@@ -292,9 +297,35 @@ def read_limited(stream, limit=MAX_CASE_BYTES):
     return payload
 
 
-def solve_archive(source, output, algorithm, seed):
+def original_evaluator(archive, prefix):
+    path = prefix + "benchmark.py"
+    with archive.open(path) as stream:
+        source = read_limited(stream)
+    # The evaluator is executable code. Load only the reviewed release, even
+    # when someone supplies a ZIP with a different benchmark.py inside it.
+    if sha256(source).hexdigest() != EVALUATOR_SHA256:
+        raise ValueError("benchmark.py does not match the checked benchmarks_v2 evaluator")
+    module = ModuleType("benchmarks_v2_reference")
+    module.__file__ = path
+    exec(compile(source, path, "exec"), module.__dict__)
+    return module.evaluate
+
+
+def evaluate_solution(evaluate, case, solution, algorithm, seed):
+    row = {"case_id": case["id"], "difficulty": case["difficulty"], "period": case["period"],
+           "algorithm": algorithm, "seed": seed}
+    try:
+        metrics = evaluate(case, solution)
+    except (ValueError, KeyError, TypeError) as error:
+        return dict(row, status="rejected", complete=False, error=str(error))
+    return dict(row, status="ok", **{key: metrics[key] for key in EVALUATION_METRICS})
+
+
+def solve_archive(source, output, algorithm, seed, with_evaluation=False):
     if output.exists():
         raise ValueError("Choose a new directory for the benchmark solutions")
+    algorithms = ("greedy", "aco") if algorithm == "both" else (algorithm,)
+    rows = []
     with ZipFile(source) as archive:
         manifests = [name for name in archive.namelist() if name.split("/")[-1] == "manifest.json"]
         if len(manifests) != 1:
@@ -306,38 +337,59 @@ def solve_archive(source, output, algorithm, seed):
         cases = manifest["cases"]
         if manifest["version"] != 2 or not cases or len(cases) != manifest["total_cases"]:
             raise ValueError("Invalid benchmarks_v2 manifest")
+        evaluate = original_evaluator(archive, prefix) if with_evaluation else None
         with TemporaryDirectory(prefix=".kerbside-", dir=output.parent) as folder:
             staged = Path(folder) / "solutions"
             staged.mkdir()
-            for case in cases:
-                name = case["file"]
+            for index, entry in enumerate(cases, 1):
+                name = entry["file"]
                 if not re.fullmatch(r"cases/[A-Za-z0-9_-]+\.json", name):
                     raise ValueError(f"Invalid case path in the manifest: {name}")
                 with archive.open(prefix + name) as stream:
                     payload = read_limited(stream)
-                if sha256(payload).hexdigest() != case["sha256"]:
+                if sha256(payload).hexdigest() != entry["sha256"]:
                     raise ValueError(f"Checksum mismatch: {name}")
-                result = solve(json.loads(payload), algorithm, seed)
-                path = staged / f"{Path(name).stem}.{algorithm}.json"
-                with path.open("x", encoding="utf-8") as target:
-                    json.dump(result["solution"], target, ensure_ascii=False, indent=2)
-                    target.write("\n")
+                case = json.loads(payload)
+                for method in algorithms:
+                    solution = solve(case, method, seed)["solution"]
+                    path = staged / f"{Path(name).stem}.{method}.json"
+                    with path.open("x", encoding="utf-8") as target:
+                        json.dump(solution, target, ensure_ascii=False, indent=2)
+                        target.write("\n")
+                    if evaluate:
+                        rows.append(evaluate_solution(evaluate, case, solution, method, seed))
+                if evaluate and index % 100 == 0:
+                    print(f"{index}/{len(cases)} cases evaluated", flush=True)
+            if evaluate:
+                with (staged / "results.csv").open("w", encoding="utf-8", newline="") as report:
+                    writer = csv.DictWriter(report, fieldnames=RESULT_FIELDS)
+                    writer.writeheader()
+                    writer.writerows(rows)
             staged.rename(output)
+    if not with_evaluation:
+        return 0
+    complete = sum(row["complete"] for row in rows)
+    rejected = sum(row["status"] == "rejected" for row in rows)
+    print(f"{complete}/{len(rows)} complete, {rejected} rejected. Report: {output / 'results.csv'}")
+    return 0 if complete == len(rows) else 2
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="Path to one benchmarks_v2 case JSON or the original ZIP")
     parser.add_argument("--output", type=Path, help="New solution file or directory, required for ZIP input")
-    parser.add_argument("--algorithm", choices=("aco", "greedy"), default="aco")
+    parser.add_argument("--algorithm", choices=("aco", "greedy", "both"), default="aco")
+    parser.add_argument("--evaluate", action="store_true",
+                        help="Evaluate ZIP solutions with the verified benchmark.py and write results.csv")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     try:
         if args.input.suffix.lower() == ".zip":
             if args.output is None:
                 raise ValueError("Use --output to choose a new directory for the ZIP run")
-            solve_archive(args.input, args.output, args.algorithm, args.seed)
-            return
+            return solve_archive(args.input, args.output, args.algorithm, args.seed, args.evaluate)
+        if args.evaluate or args.algorithm == "both":
+            raise ValueError("--evaluate and --algorithm both require the benchmark ZIP")
         with args.input.open("rb") as stream:
             content = read_limited(stream)
         result = solve(json.loads(content), args.algorithm, args.seed)
@@ -352,4 +404,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
