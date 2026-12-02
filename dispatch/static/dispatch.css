@@ -215,6 +215,7 @@
 .dispatch #route-legend { gap: 3px; }
 .dispatch .button.route-button { min-height: 44px; color: var(--map-key-ink); font-size: 13px; padding-inline: 9px; border-radius: 5px; }
 .dispatch .button.route-button:is(:hover, [aria-pressed="true"]) { background: var(--map-selection); color: var(--map-focus); }
+.route-idle { padding: 5px 8px; border-radius: 5px; background: var(--map-grid); color: var(--map-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 .planning-controls { grid-area: controls; min-width: 0; }
 .dispatch .controls { display: block; border: 0; border-radius: 0; }
@@ -228,9 +229,6 @@
 .dispatch .field { color: var(--muted); font-size: 13px; font-weight: 555; }
 .dispatch :is(.field > select, .field > input, .input-unit, .road-field select) { font-size: 14px; }
 .dispatch .objective-hint { margin: 0 0 4px; }
-.dispatch .settings-group { padding-top: 0; }
-.dispatch .settings-group summary { gap: 6px; min-height: 46px; font-size: 13px; }
-.dispatch .settings-group summary span + span { text-align: end; white-space: normal; }
 .dispatch .run-row { margin-top: 5px; }
 .dispatch .run-row .button { justify-content: space-between; }
 .dispatch .run-row .ico { order: 1; }
@@ -442,8 +440,6 @@ details[open] > summary .disclosure-icon::after { margin-top: 3px; transform: ro
 }
 .dispatch .controls-head { padding: 2px 0 10px; border: 0; }
 .dispatch .controls:not([open]) .controls-head { padding-bottom: 1px; }
-.dispatch .controls .settings-group { padding: 0 10px; border: 0; border-radius: 8px; background: var(--tint); }
-.dispatch .controls .settings-group summary { min-height: 42px; }
 .dispatch .controls .objective-hint { margin: 0; }
 .dispatch .map-toggle { gap: 3px; padding: 3px; border: 1px solid var(--map-rule); border-radius: 999px; background: #ffffff0d; }
 .dispatch .map-toggle label { border-radius: 999px; }
@@ -504,13 +500,28 @@ details[open] > summary .disclosure-icon::after { margin-top: 3px; transform: ro
 .dispatch .plan-options .objective-hint { margin: 0; color: var(--muted); }
 .dispatch .controls .settings-group {
   min-width: 0;
-  padding: 0 11px;
-  border-radius: 8px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--strong-edge) 65%, var(--edge));
+  border-radius: 9px;
   background: var(--surface);
 }
-.dispatch .controls .settings-group summary { grid-template-columns: minmax(0, 1fr) auto 8px; }
-.dispatch .controls .settings-group[open] summary { margin-bottom: 5px; }
-.dispatch .controls .settings-group .group-body { gap: 7px; }
+.dispatch .controls .settings-group > summary {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  min-height: 48px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--tint);
+  font-size: 14px;
+}
+.dispatch .controls .settings-group > summary::after { display: none; }
+.dispatch .controls .settings-group > summary > :nth-child(2) { text-align: end; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dispatch .controls .settings-group > summary .disclosure-icon { width: 26px; height: 26px; border-radius: 5px; background: var(--surface); }
+.dispatch .controls .settings-group:not([open]) > summary:hover { background: color-mix(in srgb, var(--ink) 9%, var(--tint)); color: var(--ink); }
+.dispatch .controls .settings-group[open] { border-color: var(--accent); }
+.dispatch .controls .settings-group[open] > summary { border-radius: 8px 8px 0 0; background: var(--accent-light); color: var(--accent); }
+.dispatch .controls .settings-group[open] > summary .disclosure-icon { background: var(--accent-selected); color: var(--accent); }
+.dispatch .controls .settings-group .group-body { gap: 7px; margin: 0; padding: 10px 11px 7px; }
 .dispatch .controls .settings-group .field.compact { grid-template-columns: minmax(0, 1fr) minmax(102px, 39%); }
 .dispatch .controls .settings-group input[type="number"] { min-width: 0; font-variant-numeric: tabular-nums; }
 .dispatch .controls #capacity-fields { margin-top: 3px; }
@@ -604,7 +615,7 @@ details[open] > summary .disclosure-icon::after { margin-top: 3px; transform: ro
 .plan-summary .coverage-reading { min-width: 0; }
 .dispatch .planning-controls .controls-head { min-height: 40px; padding: 0 0 6px; }
 .dispatch .planning-controls .controls:not([open]) .controls-head { padding: 0; }
-.dispatch .planning-controls :is(.controls-head, .settings-group > summary):hover { color: var(--accent); }
+.dispatch .planning-controls .controls-head:hover { color: var(--accent); }
 .controls-title { font-size: 19px; font-weight: 650; }
 .planning-controls .run-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .planning-controls #status { order: -1; margin: 0; min-height: 0; }

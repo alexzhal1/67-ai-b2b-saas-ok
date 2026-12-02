@@ -507,7 +507,7 @@ function render() {
   byId("m-shortage").textContent = active ? num(active.unmetAfter) : "—";
   byId("m-km").textContent = active ? km(active.km) : "—";
   byId("m-makespan").textContent = active ? mins(active.makespanMinutes) : "—";
-  byId("m-vans").textContent = active ? num(active.departures) + " / " + num(state.fleets[scenario.id].capacities.length) : "—";
+  byId("m-vans").textContent = active ? num(active.departures) + " / " + num(appliedInput.fleet.length) : "—";
   const gain = byId("m-profit");
   gain.textContent = active ? money(active.net) : "—";
   gain.classList.toggle("positive", active?.net > 0);
@@ -571,10 +571,11 @@ function render() {
 
 function renderRouteButtons() {
   const group = byId("route-legend");
-  const routes = shownBefore() ? [] : (activePlan()?.routes || []);
+  const plan = activePlan();
   group.replaceChildren();
-  if (!routes.length) return;
-  const list = [{vehicle: undefined}, ...routes];
+  if (shownBefore() || !plan) return;
+  const {routes} = plan;
+  const list = routes.length ? [{vehicle: undefined}, ...routes] : [];
   for (const {vehicle} of list) {
     const button = element("button", undefined, "button route-button");
     button.type = "button";
@@ -596,11 +597,14 @@ function renderRouteButtons() {
     });
     group.append(button);
   }
+  const dispatched = new Set(routes.map(({vehicle}) => vehicle));
+  const idle = appliedInput.fleet.map((_, index) => index + 1).filter((vehicle) => !dispatched.has(vehicle));
+  if (idle.length) group.append(element("span", t("idleVans", {numbers: idle.map((vehicle) => num(vehicle)).join(", ")}), "route-idle"));
 }
 
 function updateRouteSelection() {
   const selection = String(selectedVan ?? "");
-  for (const button of byId("route-legend").children) {
+  for (const button of byId("route-legend").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", button.dataset.vehicle === selection);
   }
   for (const route of byId("itineraries").querySelectorAll("[data-vehicle]")) {
