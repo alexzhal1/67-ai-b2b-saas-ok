@@ -726,7 +726,7 @@ function currentPage() {
 function updatePageTitle() {
   const page = currentPage();
   const key = page === "benchmark" ? "externalBenchmark" : page === "method" ? "navMethod" : "title";
-  document.title = "Kerbside — " + t(key);
+  document.title = "Scooter Dispatch — " + t(key);
 }
 
 function showPage(moveFocus = false) {

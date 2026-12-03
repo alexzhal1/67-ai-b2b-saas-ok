@@ -119,6 +119,7 @@
 .dispatch .topbar { position: relative; z-index: 2; background: var(--surface); }
 .dispatch .mast { min-height: 54px; gap: clamp(22px, 4vw, 61px); }
 .dispatch .brand { gap: 8px; font-size: 21px; font-weight: 680; }
+.brand-wordmark { white-space: nowrap; }
 .dispatch .brand-icon { width: 25px; height: 25px; background: var(--cta); }
 .dispatch .brand-icon i { width: 13px; background: var(--on-cta); }
 .dispatch .main-nav { align-items: center; gap: 3px; }
