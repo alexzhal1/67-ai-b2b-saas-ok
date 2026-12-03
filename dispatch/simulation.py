@@ -1,6 +1,43 @@
+from heapq import heappop, heappush
 from time import perf_counter
 
-from .scenarios import EDGE_IDS, EDGE_METERS, POINTS, road_network
+from .scenarios import EDGE_IDS, EDGE_METERS, POINTS, road_neighbors, road_network
+
+
+class DetourPaths:
+    def __init__(self, network, blocked):
+        self.network = network
+        self.neighbors = road_neighbors(network.edge_seconds, blocked)
+        self.paths = {}
+
+    def shortest_path(self, source, target):
+        pair = source, target
+        if pair not in self.paths:
+            self.paths[pair] = self._search(source, target)
+        return self.paths[pair]
+
+    def _search(self, source, target):
+        # A* uses the original graph's shortest cost as a consistent lower bound.
+        # Closing roads can only increase the cost (seconds, then meters).
+        def estimated_cost(node, seconds, meters):
+            return (seconds + self.network.seconds[node][target],
+                    meters + self.network.meters[node][target])
+
+        queue = [(*estimated_cost(source, 0, 0), 0, 0, source, (source,))]
+        visited = set()
+        while queue:
+            _, _, seconds, meters, node, path = heappop(queue)
+            if node in visited:
+                continue
+            if node == target:
+                return seconds, path
+            visited.add(node)
+            for neighbor, drive, distance in self.neighbors[node]:
+                if neighbor not in visited:
+                    next_seconds, next_meters = seconds + drive, meters + distance
+                    heappush(queue, (*estimated_cost(neighbor, next_seconds, next_meters),
+                                     next_seconds, next_meters, neighbor, (*path, neighbor)))
+        return float("inf"), ()
 
 
 def route_meters(path):
@@ -69,24 +106,25 @@ def schedule_tail(prefix, tasks, roads, capacity, limit, event, strict):
         charge = amount if kind == "collect" else 0
         new_ready, new_dead = ready + pick, dead + charge
         service = task["seconds"] - task["arrivalSeconds"]
-        drive = roads.seconds[node][target]
-        home = roads.seconds[target][0] + (90 + 10 * (new_ready + new_dead) if new_ready + new_dead else 0)
+        drive, path = roads.shortest_path(node, target)
+        home, _ = roads.shortest_path(target, 0)
+        home += 90 + 10 * (new_ready + new_dead) if new_ready + new_dead else 0
         if (new_ready < 0 or new_ready + new_dead > capacity or seconds + drive + service + home > limit):
             if strict:
                 return None
             missed += 1
             continue
-        path = roads.paths[node][target]
-        result.append(stop_record(target, kind, amount, new_ready, new_dead, seconds, path, roads.durations(path), service))
+        result.append(stop_record(target, kind, amount, new_ready, new_dead, seconds, path,
+                                  roads.network.durations(path), service))
         node, seconds, ready, dead = target, result[-1]["seconds"], new_ready, new_dead
 
-    path = roads.paths[node][0]
+    _, path = roads.shortest_path(node, 0)
     if not path:
         # A previously dispatched van may be isolated by multiple closures.
         result.append(stop_record(node, "hold", 0, ready, dead, seconds, (node,), (), 0))
     else:
         burden = ready + dead
-        result.append(stop_record(0, "return", burden, 0, 0, seconds, path, roads.durations(path),
+        result.append(stop_record(0, "return", burden, 0, 0, seconds, path, roads.network.durations(path),
                                   90 + 10 * burden if burden else 0))
     return result, missed
 
@@ -133,7 +171,7 @@ def simulate_closure(scenario, tariff, baseline, event_second, blocked_road):
     started = perf_counter()
     limit = scenario.minutes * 60
     closed = tuple(sorted({*scenario.closed_roads, blocked_road}))
-    roads = road_network(scenario.id, closed)
+    roads = DetourPaths(road_network(scenario.id, scenario.closed_roads), closed)
     zones = {zone["node"]: {**zone, "after": zone["before"], "depletedAfter": zone["depletedBefore"]}
              for zone in baseline["zones"]}
     routes, changed = [], []

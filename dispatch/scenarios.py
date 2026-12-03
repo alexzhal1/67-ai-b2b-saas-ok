@@ -71,12 +71,8 @@ class RoadNetwork:
                      for first, second in zip(path, path[1:]))
 
 
-@lru_cache(maxsize=96)
-def road_network(period, blocked=()):
+def road_neighbors(edge_seconds, blocked):
     neighbors = [[] for _ in POINTS]
-    baseline, overrides = TRAFFIC.get(period, (100, {}))
-    edge_seconds = tuple((length * 3 * overrides.get(index, baseline) + 2499) // 2500
-                         for index, length in enumerate(EDGE_METERS.values()))
     for index, (first, second) in enumerate(EDGES):
         if index in blocked:
             continue
@@ -84,6 +80,15 @@ def road_network(period, blocked=()):
         seconds = edge_seconds[index]
         neighbors[first].append((second, seconds, meters))
         neighbors[second].append((first, seconds, meters))
+    return neighbors
+
+
+@lru_cache(maxsize=96)
+def road_network(period, blocked=()):
+    baseline, overrides = TRAFFIC.get(period, (100, {}))
+    edge_seconds = tuple((length * 3 * overrides.get(index, baseline) + 2499) // 2500
+                         for index, length in enumerate(EDGE_METERS.values()))
+    neighbors = road_neighbors(edge_seconds, blocked)
 
     all_distances, all_seconds, all_paths = [], [], []
     for origin in range(len(POINTS)):
